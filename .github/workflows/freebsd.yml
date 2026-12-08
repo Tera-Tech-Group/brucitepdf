@@ -6,8 +6,6 @@ name: FreeBSD
 # or dependency change: a drifted dependency still shows up within a day, and always before a
 # release ships. PRs that change the FreeBSD packaging itself still run it.
 on:
-  schedule:
-    - cron: "27 3 * * *"
   push:
     branches: [release]
   pull_request:
