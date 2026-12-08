@@ -131,7 +131,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), CliError> {
         }
         return Ok(());
     }
-    let tool = *positional(args, RUN_OPTIONS).first().ok_or("run: missing tool name (see `pdfcraft-cli tools`)")?;
+    let tool = *positional(args, RUN_OPTIONS).first().ok_or("run: missing tool name (see `brucitepdf-cli tools`)")?;
     let mut obj = serde_json::Map::new();
     for kv in positional(args, RUN_OPTIONS).iter().skip(1) {
         let (k, v) = kv.split_once('=').ok_or(format!("run: expected key=value, got {kv:?}"))?;
@@ -192,7 +192,7 @@ pub(crate) fn mcp(args: &[String]) -> Result<(), CliError> {
         let show = |root: Option<&Path>| root.map_or_else(|| "none".to_string(), |r| r.display().to_string());
         let _ = writeln!(
             std::io::stderr().lock(),
-            "pdfcraft-cli: files confined: read root {}, write root {}",
+            "brucitepdf-cli: files confined: read root {}, write root {}",
             show(roots.read_root()),
             show(roots.write_root())
         );
@@ -201,7 +201,7 @@ pub(crate) fn mcp(args: &[String]) -> Result<(), CliError> {
     let mut server = pdfcraft_automation::mcp::McpServer::new(auto).with_compact(compact);
     let _ = writeln!(
         std::io::stderr().lock(),
-        "pdfcraft-cli: MCP server on stdio (protocol {}{}); close stdin to stop",
+        "brucitepdf-cli: MCP server on stdio (protocol {}{}); close stdin to stop",
         pdfcraft_automation::mcp::PROTOCOL_VERSIONS[0],
         if compact { ", compact tool list" } else { "" }
     );
@@ -235,7 +235,7 @@ fn mcp_live(
     let mut server = pdfcraft_automation::mcp::McpServer::routed(LiveSessions::new(cfg, make)).with_compact(compact);
     let _ = writeln!(
         std::io::stderr().lock(),
-        "pdfcraft-cli: MCP server on stdio (protocol {}{}); the open PdfCraft window while AI agents may use it (ArtCraft Launcher › Settings › AI agents), otherwise a session without a window; close stdin to stop",
+        "brucitepdf-cli: MCP server on stdio (protocol {}{}); the open BrucitePDF window while AI agents may use it (Norite Suite › Settings › AI agents), otherwise a session without a window; close stdin to stop",
         pdfcraft_automation::mcp::PROTOCOL_VERSIONS[0],
         if compact { ", compact tool list" } else { "" }
     );

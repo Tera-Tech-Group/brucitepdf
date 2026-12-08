@@ -62,20 +62,20 @@ mod window_placement;
 mod windows_manifest;
 
 /// Freedesktop app id: the `.desktop` file name and the hicolor icon name.
-const APP_ID: &str = "ai.storyteller.pdfcraft";
-const NIGHTLY_APP_ID: &str = "ai.storyteller.pdfcraft.nightly";
+const APP_ID: &str = "studio.norite.brucitepdf";
+const NIGHTLY_APP_ID: &str = "studio.norite.brucitepdf.nightly";
 
 /// The app icon (assets/app-icon/README.md). macOS gets the version on Apple's icon grid, with a
 /// transparent margin; Windows and Linux get the full-bleed tile.
 #[cfg(target_os = "macos")]
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/pdfcraft-1024.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/brucitepdf-1024.png");
 #[cfg(not(target_os = "macos"))]
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.pdfcraft.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/studio.norite.brucitepdf.png");
 
 #[cfg(target_os = "macos")]
-const NIGHTLY_APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/pdfcraft-nightly-1024.png");
+const NIGHTLY_APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/brucitepdf-nightly-1024.png");
 #[cfg(not(target_os = "macos"))]
-const NIGHTLY_APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/pdfcraft-nightly.png");
+const NIGHTLY_APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/brucitepdf-nightly.png");
 
 fn is_nightly() -> bool {
     launch_profile::current().is_nightly()
@@ -86,7 +86,7 @@ fn app_id() -> &'static str {
 }
 
 fn app_title() -> &'static str {
-    if is_nightly() { "PdfCraft Nightly" } else { "PdfCraft" }
+    if is_nightly() { "BrucitePDF Nightly" } else { "BrucitePDF" }
 }
 
 fn app_icon_png() -> &'static [u8] {
@@ -98,7 +98,7 @@ fn built_version() -> &'static str {
 }
 
 fn nightly_version_line() -> String {
-    format!("PdfCraft {} (nightly-v1)", built_version())
+    format!("BrucitePDF {} (nightly-v1)", built_version())
 }
 
 fn initialize_nightly_process_identity() -> Result<(), String> {
@@ -110,17 +110,17 @@ fn refusal_dialog(flavor: build_flavor::BuildFlavor, desktop_session: bool, maco
 }
 
 fn report_launch_profile_error(error: &str) {
-    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("PdfCraft launch profile: {error}\n"));
+    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("BrucitePDF launch profile: {error}\n"));
     let desktop_session = cfg!(windows)
         || cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && ["DISPLAY", "WAYLAND_DISPLAY"].into_iter().any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty())));
     if refusal_dialog(build_flavor::COMPILED, desktop_session, cfg!(target_os = "macos")) {
         if let Err(err) = initialize_nightly_process_identity() {
-            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("PdfCraft launch profile: {err}\n"));
+            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("BrucitePDF launch profile: {err}\n"));
             return;
         }
         let _ = rfd::MessageDialog::new()
-            .set_title("PdfCraft Nightly")
+            .set_title("BrucitePDF Nightly")
             .set_description(error)
             .set_level(rfd::MessageLevel::Error)
             .set_buttons(rfd::MessageButtons::Ok)
@@ -160,15 +160,15 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
 /// What `-h` / `--help` prints (#4076): a hint, not the full option list (that is this file's
 /// doc comment and the README). Scripts want `pdfcraft-cli`, which never opens a window.
 const USAGE: &str = "\
-Usage: pdfcraft [options] [files…]
+Usage: brucitepdf [options] [files…]
 
-Opens the files in the PdfCraft desktop app.
+Opens the files in the BrucitePDF desktop app.
 
 Options:
   --two-paged                 open command-line PDFs in noncontinuous two-page view
-  --new-window                open a window of its own instead of passing the files to a running PdfCraft
+  --new-window                open a window of its own instead of passing the files to a running BrucitePDF
   --create-images [images…]   put the images in one PDF and ask for the page DPI
-  --combine files…            add the files to the Combine files tab, of a running PdfCraft if there is one
+  --combine files…            add the files to the Combine files tab, of a running BrucitePDF if there is one
   --control <PORT>            enable the UI control channel on 127.0.0.1:<PORT> (0: a free port)
   --control-token-file <FILE> the control channel's token, from FILE (or --control-token <TOKEN>)
   --page N, --zoom 150, --layout continuous, --theme dark, …
@@ -176,7 +176,7 @@ Options:
   -h, --help                  print this and exit
   --version                   print the version and exit
 
-To inspect, convert or edit PDFs from a script, use pdfcraft-cli (pdfcraft-cli --help).";
+To inspect, convert or edit PDFs from a script, use brucitepdf-cli (brucitepdf-cli --help).";
 
 /// Print `text` for `--help` and `--version`. `println!` would panic on a full or closed
 /// standard output; this exits normally instead.
@@ -224,7 +224,7 @@ fn agents_link(ctx: &egui::Context, dir: std::path::PathBuf, launched: Option<Op
         });
         Ok(guard)
     });
-    let version = format!("PdfCraft {}", env!("CARGO_PKG_VERSION"));
+    let version = format!("BrucitePDF {}", env!("CARGO_PKG_VERSION"));
     let agents = Agents::new(dir.clone(), version, switch, read_settings(&dir), save, guard_for);
     match launched {
         Some(port) => agents.launched_with_control(port),
@@ -312,10 +312,10 @@ fn main() -> eframe::Result {
         std::process::exit(i32::from(result.is_err()));
     }
     // First, so the panic hook and every start-up warning are recorded.
-    let logger = craft::platform::logs::install(craft::platform::logs::LogNames::new("pdfcraft"));
+    let logger = craft::platform::logs::install(craft::platform::logs::LogNames::new("brucitepdf"));
     if let Some(value) = pdfcraft_platform::crypto_env::dropped() {
         let name = pdfcraft_platform::crypto_env::IA32CAP;
-        log::warn!("{name} was set to {value}; PdfCraft started again without it (aws-lc stops on a CPU feature the processor lacks)");
+        log::warn!("{name} was set to {value}; BrucitePDF started again without it (aws-lc stops on a CPU feature the processor lacks)");
     }
     // Last-resort guard (app-agents.md rule 13): commands, edits, opens and saves catch panics and report
     // them; this hook logs every panic, caught or not, with a backtrace when RUST_BACKTRACE is set.
@@ -331,12 +331,12 @@ fn main() -> eframe::Result {
             log::error!("{report}");
         } else {
             // `eprintln!` panics on a broken stderr pipe, and a panic inside the panic hook aborts.
-            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("pdfcraft: {report}\n"));
+            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("brucitepdf: {report}\n"));
         }
     }));
     let mut startup = startup::Arguments::parse_for_profile(raw_args.into_iter().map(|a| a.to_string_lossy().into_owned()), is_nightly());
     if startup.version {
-        return print_and_exit(&format!("pdfcraft {}", pdfcraft_engine::build_info::version()));
+        return print_and_exit(&format!("brucitepdf {}", pdfcraft_engine::build_info::version()));
     }
     if startup.help {
         return print_and_exit(USAGE);
@@ -363,7 +363,7 @@ fn main() -> eframe::Result {
     } else if portable() {
         settings_dir()
     } else {
-        eframe::storage_dir("PdfCraft")
+        eframe::storage_dir("BrucitePDF")
     };
     if let (Some(logger), Some(dir)) = (logger, data_dir) {
         match logger.attach_dir(&dir.join("logs")) {
@@ -543,7 +543,7 @@ fn native_options(integrated: bool, renderer: eframe::Renderer) -> eframe::Nativ
         .with_inner_size([1440.0, 920.0])
         .with_min_inner_size(pdfcraft_ui_egui::MIN_WINDOW_SIZE)
         .with_drag_and_drop(true)
-        // Wayland app id: matches packaging/linux/ai.storyteller.pdfcraft.desktop (or .nightly).
+        // Wayland app id: matches packaging/linux/studio.norite.brucitepdf.desktop (or .nightly).
         .with_app_id(app_id());
     // eframe replaces ICON_BIG with a system-sized icon on its first active frame.
     // An explicitly empty icon disables that setter (None selects eframe's default).
@@ -741,7 +741,7 @@ fn app_creator<'a>(
             }
             set_taskbar_icon(window);
         }
-        app.set_startup_update_check(!is_nightly());
+        app.set_startup_update_check(false);
         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
         app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));
@@ -820,7 +820,7 @@ fn app_creator<'a>(
 /// `unsafe` calls.
 fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::DeviceType) {
     if device_type == eframe::wgpu::DeviceType::Cpu {
-        app.notify_tr("PdfCraft is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
+        app.notify_tr("BrucitePDF is drawing without a graphics processor, so it may be slow. Updating the graphics driver may help.");
     }
 }
 
@@ -1123,10 +1123,10 @@ mod nightly_bootstrap_tests {
     fn stable_defaults_and_nightly_version_line() {
         assert!(!is_nightly());
         assert_eq!(app_id(), APP_ID);
-        assert_eq!(app_title(), "PdfCraft");
+        assert_eq!(app_title(), "BrucitePDF");
         assert_eq!(app_icon_png(), APP_ICON_PNG);
         assert!(!built_version().is_empty());
-        assert_eq!(nightly_version_line(), format!("PdfCraft {} (nightly-v1)", built_version()));
+        assert_eq!(nightly_version_line(), format!("BrucitePDF {} (nightly-v1)", built_version()));
         assert!(initialize_nightly_process_identity().is_ok());
     }
 

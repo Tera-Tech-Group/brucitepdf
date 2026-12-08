@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 LINUX = HERE / "linux"
 PROFILE = "pdfcraft-nightly"
 # The tar launcher is the canonical template, so its profile folder is the nightly package identity.
-TEMPLATE_IDENTITY = "ai.storyteller.pdfcraft.nightly"
+TEMPLATE_IDENTITY = "studio.norite.brucitepdf.nightly"
 RECORDER = '#!/bin/sh\nfor arg in "$@"; do printf "<%s>\\n" "$arg"; done\n'
 CONFIG_RECORDER = (
     '#!/bin/sh\nprintf "config=%s\\n" "${PDFCRAFT_CONFIG_DIR+<$PDFCRAFT_CONFIG_DIR>}"\n'
@@ -90,7 +90,7 @@ class Launcher(unittest.TestCase):
 
     # -- the flat tar: the canonical shared launcher template -----------------------------------
     def template(self):
-        """The tar's launcher as the shared template renders it for this app: PdfCraft Nightly's
+        """The tar's launcher as the shared template renders it for this app: BrucitePDF Nightly's
         package identity is its profile folder, and `pdfcraft-bin` sits beside the script."""
         (self.root / "pdfcraft-bin").write_text(RECORDER, encoding="utf-8")
         (self.root / "pdfcraft-bin").chmod(0o755)
@@ -105,7 +105,7 @@ class Launcher(unittest.TestCase):
                       launcher.read_text(encoding="utf-8"))
         self.assertIn('target="$dir/pdfcraft-bin"', launcher.read_text(encoding="utf-8"))
         self.assertIn('  --launch-profile) exec "$target" "$@" ;;', launcher.read_text(encoding="utf-8"))
-        self.assertIn('}/ai.storyteller.pdfcraft.nightly"', launcher.read_text(encoding="utf-8"))
+        self.assertIn('}/studio.norite.brucitepdf.nightly"', launcher.read_text(encoding="utf-8"))
 
     def test_the_plain_tar_launcher_starts_the_profile(self):
         command = self.template()
@@ -130,7 +130,7 @@ class Launcher(unittest.TestCase):
                                  ["--launch-profile", "nightly-v1", "--profile-root", root, "--version"])
 
     def test_the_launchers_own_profile_line_passes_through_untouched(self):
-        # The ArtCraft Launcher starts the tar's entry point with its own profile pair and per-install
+        # The Norite Launcher starts the tar's entry point with its own profile pair and per-install
         # root; the template hands that line to the GUI unchanged.
         command = self.template()
         managed = str(self.root / "launcher root")
@@ -193,17 +193,17 @@ class Launcher(unittest.TestCase):
         self.assert_starts_the_profile(generated, {"XDG_DATA_HOME": str(self.root / "xdg with space")})
 
     def test_the_appimage_apprun_starts_the_profile(self):
-        appdir = self.root / "PdfCraft.AppDir"
+        appdir = self.root / "BrucitePDF.AppDir"
         (appdir / "usr/bin").mkdir(parents=True)
-        shutil.copy(self.real, appdir / "usr/bin" / "pdfcraft")
-        apprun = self.launcher("AppRun", heredoc(LINUX / "package.sh", "APPRUN", "$APPDIR/usr/bin/pdfcraft"))
+        shutil.copy(self.real, appdir / "usr/bin" / "brucitepdf")
+        apprun = self.launcher("AppRun", heredoc(LINUX / "package.sh", "APPRUN", "$APPDIR/usr/bin/brucitepdf"))
         shutil.move(str(apprun), str(appdir / "AppRun"))
         self.assert_starts_the_profile(appdir / "AppRun")
         self.assert_starts_the_profile(appdir / "AppRun", {"XDG_DATA_HOME": str(self.root / "xdg with space")})
 
     def test_the_nightly_cli_keeps_its_settings_in_the_profile(self):
-        body = heredoc(LINUX / "package.sh", "CLI_WRAPPER", "/usr/lib/pdfcraft-nightly/pdfcraft-cli")
-        cli = self.launcher("pdfcraft-nightly-cli", body.replace("/usr/lib/pdfcraft-nightly/pdfcraft-cli", str(self.real)))
+        body = heredoc(LINUX / "package.sh", "CLI_WRAPPER", "/usr/lib/pdfcraft-nightly/brucitepdf-cli")
+        cli = self.launcher("pdfcraft-nightly-cli", body.replace("/usr/lib/pdfcraft-nightly/brucitepdf-cli", str(self.real)))
         self.real.write_text(CONFIG_RECORDER, encoding="utf-8")
         self.real.chmod(0o755)
         # A downstream process sees the variable the CLI wrapper exported.
@@ -229,9 +229,9 @@ class Launcher(unittest.TestCase):
     def test_the_flatpak_wrapper_starts_the_profile(self):
         generated = self.generated(LINUX / "flatpak-bundle.sh", "WRAPPER", "/app/libexec/pdfcraft", self.real)
         # Inside the bundle XDG_DATA_HOME is the nightly app's own sandbox folder.
-        sandbox = self.home / ".var/app/ai.storyteller.pdfcraft.nightly/data"
+        sandbox = self.home / ".var/app/studio.norite.brucitepdf.nightly/data"
         self.assert_starts_the_profile(generated, {"XDG_DATA_HOME": str(sandbox)})
-        self.assert_starts_the_profile(generated, fallback=(".var", "app", "ai.storyteller.pdfcraft.nightly", "data"))
+        self.assert_starts_the_profile(generated, fallback=(".var", "app", "studio.norite.brucitepdf.nightly", "data"))
 
 
 if __name__ == "__main__":

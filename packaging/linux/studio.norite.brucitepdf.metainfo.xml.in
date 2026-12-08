@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata. Template: package.sh and the Flatpak manifest substitute @VERSION@ and @DATE@. -->
+<component type="desktop-application">
+  <id>studio.norite.brucitepdf</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>BrucitePDF</name>
+  <summary>Read, organize, combine, split, edit and secure PDFs</summary>
+  <developer id="studio.norite">
+    <name>Norite</name>
+  </developer>
+  <description>
+    <p>
+      BrucitePDF is a fast, local, private PDF editor — part of the Norite Suite.
+      Read, comment on, fill in and sign PDFs; organize, combine and split pages;
+      edit, redact, protect and export documents.
+    </p>
+  </description>
+  <launchable type="desktop-id">studio.norite.brucitepdf.desktop</launchable>
+  <icon type="stock">studio.norite.brucitepdf</icon>
+  <url type="homepage">https://norite.studio/brucitepdf</url>
+  <url type="help">https://norite.studio/docs/brucitepdf</url>
+  <categories>
+    <category>Office</category>
+    <category>Viewer</category>
+  </categories>
+  <keywords>
+    <keyword>pdf</keyword>
+    <keyword>viewer</keyword>
+    <keyword>editor</keyword>
+    <keyword>annotate</keyword>
+    <keyword>forms</keyword>
+  </keywords>
+  <branding>
+    <color type="primary" scheme_preference="light">#3F7550</color>
+    <color type="primary" scheme_preference="dark">#9FC7A8</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">760</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>tablet</control>
+  </supports>
+  <provides>
+    <binary>brucitepdf</binary>
+    <mediatype>application/pdf</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

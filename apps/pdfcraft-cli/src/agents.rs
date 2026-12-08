@@ -43,12 +43,12 @@ mod agent_settings;
 
 pub use agent_settings::read_settings;
 
-/// The id the ArtCraft Launcher's app list names PdfCraft by (its catalog id).
-pub const LAUNCHER_APP_ID: &str = "pdfcraft";
-/// The app's name in messages and its default agent folder (`Documents/ArtCraft/Agents/PdfCraft`).
-pub const APP_NAME: &str = "PdfCraft";
+/// The id the Norite Suite launcher names BrucitePDF by (its catalog id).
+pub const LAUNCHER_APP_ID: &str = "brucitepdf";
+/// The app's name in messages and its default agent folder.
+pub const APP_NAME: &str = "BrucitePDF";
 /// The desktop app's file name beside the CLI (without `.exe`).
-pub const APP_EXE: &str = "pdfcraft";
+pub const APP_EXE: &str = "brucitepdf";
 
 /// How long connecting to the window may take: it is on this computer.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -68,8 +68,8 @@ pub fn allowed_now() -> bool {
 /// `PDFCRAFT_CONFIG_DIR`, no home folder).
 pub fn settings_dir() -> Option<PathBuf> {
     use craft::settings::paths::{self, Portable, Probe};
-    let portable = Portable { markers: &["portable.txt", "PdfCraft.portable"], dir: "PdfCraftData" };
-    paths::resolve_named("pdfcraft", "PdfCraft", &portable, &craft::settings::Location::Auto, &Probe::default()).dir
+    let portable = Portable { markers: &["portable.txt", "BrucitePDF.portable"], dir: "BrucitePDFData" };
+    paths::resolve_named("brucitepdf", "BrucitePDF", &portable, &craft::settings::Location::Auto, &Probe::default()).dir
 }
 
 // ---- The open window ---------------------------------------------------------------------------
@@ -107,10 +107,10 @@ impl Window {
             return Err(format!("{} answered the challenge without a proof; the agent token was not used", self.addr));
         };
         if !security::proof_matches(&self.token, ProofRole::Server, &client_nonce, &server_nonce, &server_proof) {
-            return Err(format!("{} could not prove it holds PdfCraft's agent token; nothing was sent to it", self.addr));
+            return Err(format!("{} could not prove it holds BrucitePDF's agent token; nothing was sent to it", self.addr));
         }
         let proof = security::handshake_proof(&self.token, ProofRole::Client, &client_nonce, &server_nonce).map_err(|e| e.to_string())?;
-        round_trip(&mut conn, 0, security::AUTH_METHOD, json!({"proof": proof}))?.map_err(|e| format!("PdfCraft refused the agent token: {e}"))?;
+        round_trip(&mut conn, 0, security::AUTH_METHOD, json!({"proof": proof}))?.map_err(|e| format!("BrucitePDF refused the agent token: {e}"))?;
         self.conn = Some(conn);
         Ok(())
     }
@@ -119,7 +119,7 @@ impl Window {
     /// have run); the next call reconnects.
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         if self.conn.is_none() {
-            self.connect().map_err(|e| format!("the PdfCraft window is not reachable: {e}; `{method}`: nothing was sent"))?;
+            self.connect().map_err(|e| format!("the BrucitePDF window is not reachable: {e}; `{method}`: nothing was sent"))?;
         }
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1).max(1);
@@ -128,7 +128,9 @@ impl Window {
             Ok(answer) => answer,
             Err(e) => {
                 self.conn = None;
-                Err(format!("lost the connection to the PdfCraft window ({e}); `{method}` may or may not have run: check the window before retrying"))
+                Err(format!(
+                    "lost the connection to the BrucitePDF window ({e}); `{method}` may or may not have run: check the window before retrying"
+                ))
             }
         }
     }
@@ -200,24 +202,24 @@ fn tool_entries() -> Vec<Value> {
         json!({"name": FOLDERS_TOOL, "title": "Agent folders", "description": FOLDERS_TOOL_DESCRIPTION,
             "inputSchema": object(json!({}), vec![]), "annotations": read_only("Agent folders")}),
         json!({"name": "ui_state", "title": "Window state",
-            "description": "The open PdfCraft window: its documents (name, path, page count, dirty), the active document, page and zoom, mode, panels, open dialog and notices. Needs the open window (ArtCraft Launcher › Settings › AI agents).",
+            "description": "The open BrucitePDF window: its documents (name, path, page count, dirty), the active document, page and zoom, mode, panels, open dialog and notices. Needs the open window (Norite Suite › Settings › AI agents).",
             "inputSchema": object(json!({}), vec![]), "annotations": read_only("Window state")}),
         json!({"name": "ui_inspect", "title": "Window controls",
-            "description": "The controls of the open PdfCraft window in tree order: id, role, label, value, rect (points), enabled, toggled, focused. Filter by query (words in the label), role or focused; limit caps the list. Needs the open window.",
+            "description": "The controls of the open BrucitePDF window in tree order: id, role, label, value, rect (points), enabled, toggled, focused. Filter by query (words in the label), role or focused; limit caps the list. Needs the open window.",
             "inputSchema": object(json!({"query": {"type": "string"}, "role": {"type": "string"}, "focused": {"type": "boolean"}, "limit": {"type": "integer", "minimum": 1}}), vec![]),
             "annotations": read_only("Window controls")}),
         json!({"name": "ui_screenshot", "title": "Window screenshot",
-            "description": "A PNG of the open PdfCraft window, or of region {x, y, width, height} in points. Needs the open window.",
+            "description": "A PNG of the open BrucitePDF window, or of region {x, y, width, height} in points. Needs the open window.",
             "inputSchema": object(json!({"region": {"type": "object", "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}}}}), vec![]),
             "annotations": read_only("Window screenshot")}),
         json!({"name": "ui_open", "title": "Open in the window",
-            "description": "Opens a file in the open PdfCraft window, as the person would. The file must be in the agent read folder (agent_folders). Needs the open window.",
+            "description": "Opens a file in the open BrucitePDF window, as the person would. The file must be in the agent read folder (agent_folders). Needs the open window.",
             "inputSchema": object(json!({"path": {"type": "string"}}), vec!["path"]), "annotations": acting("Open in the window")}),
         json!({"name": "ui_command", "title": "Run a window command",
-            "description": "Runs a PdfCraft menu command by id in the open window, as the menu would (control_call with method ui.commands lists the ids and whether each can run now). Needs the open window.",
+            "description": "Runs a BrucitePDF menu command by id in the open window, as the menu would (control_call with method ui.commands lists the ids and whether each can run now). Needs the open window.",
             "inputSchema": object(json!({"id": {"type": "string"}}), vec!["id"]), "annotations": acting("Run a window command")}),
         json!({"name": "control_call", "title": "Window control method",
-            "description": "Calls any method of the open PdfCraft window's control channel with raw params: ui.click, ui.key, ui.type, ui.set, ui.dialog.*, ui.pick, ui.commands, ui.quit and the others the automation README lists. Files stay inside the agent folders. Needs the open window.",
+            "description": "Calls any method of the open BrucitePDF window's control channel with raw params: ui.click, ui.key, ui.type, ui.set, ui.dialog.*, ui.pick, ui.commands, ui.quit and the others the automation README lists. Files stay inside the agent folders. Needs the open window.",
             "inputSchema": object(json!({"method": {"type": "string"}, "params": {"type": "object"}}), vec!["method"]), "annotations": acting("Window control method")}),
     ]
 }
@@ -289,8 +291,7 @@ fn roots_for(folders: &AgentFolders, confine: bool) -> Result<Option<Arc<Automat
     let roots = AutomationRoots::new(folders.read.as_deref(), folders.write.as_deref())?;
     if roots.is_none() && confine {
         return Err(
-            "there is no agent folder (Documents/ArtCraft/Agents/PdfCraft could not be made, and none is set in Preferences › AI Integrations)"
-                .into(),
+            "there is no agent folder (default BrucitePDF agent folder could not be made, and none is set in Preferences › AI Integrations)".into()
         );
     }
     Ok(roots)
@@ -424,7 +425,7 @@ impl LiveSessions {
             return Ok(());
         }
         Err(
-            "this command was started with folders of its own (--automation-read-root/--automation-write-root), and the PdfCraft window holds agents to the agent folders of its Preferences › AI Integrations instead, so the window tools are off: start the command without those flags, or set the same folders there. The document tools work."
+            "this command was started with folders of its own (--automation-read-root/--automation-write-root), and the BrucitePDF window holds agents to the agent folders of its Preferences › AI Integrations instead, so the window tools are off: start the command without those flags, or set the same folders there. The document tools work."
                 .into(),
         )
     }
@@ -439,7 +440,7 @@ impl Sessions for LiveSessions {
                 if self.session.is_some() && self.applied.as_ref().is_some_and(|(kept, confined)| *confined && *kept == folders) {
                     return self.session.as_mut().ok_or_else(|| "no session".to_string());
                 }
-                let roots = roots_for(&folders, true).map_err(|e| format!("PdfCraft's agent folders can't be used: {e}"))?;
+                let roots = roots_for(&folders, true).map_err(|e| format!("BrucitePDF's agent folders can't be used: {e}"))?;
                 (folders, roots)
             }
         };
@@ -495,7 +496,7 @@ impl Sessions for LiveSessions {
             match self.live.resolve()? {
                 Route::Window(window) => window_content(window.lock().unwrap_or_else(PoisonError::into_inner).call(&method, params)?),
                 Route::Headless(_) => Err(format!(
-                    "{name} needs the open PdfCraft window, and this session works without one: open PdfCraft with AI agents on in ArtCraft Launcher › Settings › AI agents. The document tools work here."
+                    "{name} needs the open BrucitePDF window, and this session works without one: open BrucitePDF with AI agents enabled in Norite Suite › Settings › AI agents. The document tools work here."
                 )),
             }
         }))
@@ -503,7 +504,7 @@ impl Sessions for LiveSessions {
 
     fn instructions(&self) -> Option<&str> {
         Some(
-            "While PdfCraft's window is open and AI agents may use it (ArtCraft Launcher › Settings › AI agents), ui_state, ui_inspect, \
+            "While BrucitePDF's window is open and AI agents may use it (Norite Suite › Settings › AI agents), ui_state, ui_inspect, \
              ui_screenshot, ui_open, ui_command and control_call drive that window. The document tools work on documents this session \
              opens itself, not on the window's tabs: open and save files in the folders agent_folders names, and show a saved result in \
              the window with ui_open.",

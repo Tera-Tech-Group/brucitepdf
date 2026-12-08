@@ -37,10 +37,11 @@ pub const ALLOWED_LICENCES: &[&str] = &[
 ];
 
 /// The closed list of Adobe-authored, non-visual technical data (clean-room.md): (crate, path).
-/// Storyteller's own brand marks (the ArtCraft name and logos): shipped in the app and docs, but
-/// not licensed for reuse by forks. Allowed only for `kind = "logo"` entries under `docs/brand/`
-/// (licences.md).
-pub const BRAND_LICENCE: &str = "LicenseRef-Storyteller-Trademark";
+/// Norite's own brand marks (the Norite and BrucitePDF names, logos and icons): shipped in the
+/// app and docs, not licensed for reuse. Allowed for `kind = "logo"` entries under `docs/brand/`
+/// and `kind = "icon"` entries under `assets/app-icon/` (except the document icon, which carries
+/// its own ISC AND (MIT OR Apache-2.0) licence).
+pub const BRAND_LICENCE: &str = "LicenseRef-Norite-Trademark";
 
 pub const ADOBE_DATA_ALLOWED: &[(&str, &str)] = &[("hayro-cmap", "assets/cmaps.brotli"), ("hayro-interpret", "src/font/generated/metrics.rs")];
 
@@ -247,7 +248,8 @@ pub fn check(root: &Path, m: &Manifest, repo_files: &[String], lock: &BTreeSet<(
         if !seen.insert(a.path.clone()) {
             problems.push(format!("{}: listed twice", a.path));
         }
-        let brand = a.licence == BRAND_LICENCE && a.kind == "logo" && a.path.starts_with("docs/brand/");
+        let brand = a.licence == BRAND_LICENCE
+            && ((a.kind == "logo" && a.path.starts_with("docs/brand/")) || (a.kind == "icon" && a.path.starts_with("assets/app-icon/")));
         if !brand {
             licence_ok(&a.path, &a.licence, &mut problems);
         }

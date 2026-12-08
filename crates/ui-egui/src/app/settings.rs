@@ -261,11 +261,11 @@ pub struct PdfCraftSettings {
 }
 
 impl Settings for PdfCraftSettings {
-    const APP_ID: &'static str = "pdfcraft";
-    const FOLDER_NAME: &'static str = "PdfCraft";
+    const APP_ID: &'static str = "brucitepdf";
+    const FOLDER_NAME: &'static str = "BrucitePDF";
     const SCHEMA_VERSION: u32 = 1;
-    const PORTABLE_MARKERS: &'static [&'static str] = &["portable.txt", "PdfCraft.portable"];
-    const PORTABLE_DIR: &'static str = "PdfCraftData";
+    const PORTABLE_MARKERS: &'static [&'static str] = &["portable.txt", "BrucitePDF.portable"];
+    const PORTABLE_DIR: &'static str = "BrucitePDFData";
 }
 
 /// The settings store the app reads its preferences from and writes them to.
@@ -395,7 +395,7 @@ pub fn legacy_files() -> Vec<LegacyFile<PdfCraftSettings>> {
 #[test]
 fn legacy_search_respects_the_selected_profile() {
     use craft::settings::{Resolved, Rule};
-    let profile = PathBuf::from("PdfCraftData");
+    let profile = PathBuf::from("BrucitePDFData");
     let resolve = |rule, dir| legacy_folders(&Resolved { dir, rule, warning: None });
     for rule in [Rule::Portable, Rule::Override, Rule::EnvVar("PDFCRAFT_CONFIG_DIR".into())] {
         assert_eq!(resolve(rule, Some(profile.clone())), vec![profile.clone()]);

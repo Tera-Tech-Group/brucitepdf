@@ -1,24 +1,27 @@
 {
   "schema": "craft-nightly-icon-provenance/v1",
-  "app": "pdfcraft",
+  "app": "brucitepdf",
   "channel": "nightly-v1",
   "source": {
-    "master": "assets/app-icon/pdfcraft-1024.png",
-    "note": "The stable 1024 master, padded as its designer made it; the nightly files are derived from it, never upscaled from a smaller icon."
+    "master": "assets/app-icon/brucitepdf.svg",
+    "note": "Derived from the BrucitePDF master SVG in the Norite brand kit (v3)."
   },
   "transform": {
-    "summary": "The app mark (white/light strokes and their antialiasing) is copied unchanged; only the background square is deepened.",
+    "summary": "Uses Norite Slate (#2A2A2D) as the flat badge fill and BrucitePDF light tint (#9FC7A8) for the glyph strokes.",
     "background": {
-      "from": "#b70228",
-      "to": "#710118",
-      "rule": "A pixel whose channel distance from the stable background is at most 180 is scaled by 0.62; fully transparent pixels and every other colour are left as they were."
+      "from": "#3F7550",
+      "to": "#2A2A2D"
+    },
+    "glyph": {
+      "from": "#F2EEE6",
+      "to": "#9FC7A8"
     }
   },
   "outputs": {
-    "pdfcraft-nightly.png": "256 px PNG of the icon the Linux tar carries as pdfcraft-nightly.png",
-    "pdfcraft-nightly-1024.png": "the padded 1024 master the icns is generated from",
-    "pdfcraft-nightly.ico": "16, 24, 32, 48, 64, 128 and 256 px PNG entries, the Windows executable and window icon",
-    "pdfcraft-nightly.icns": "icp4 icp5 icp6 ic07 ic08 ic09 ic10 PNG entries for the macOS bundle (CFBundleIconFile pdfcraft-nightly)"
-  },
-  "not_done_here": "No badge, crescent or N was added, and the stable pdfcraft.png/.ico/.icns files are untouched."
+    "brucitepdf-nightly.svg": "master Nightly SVG",
+    "brucitepdf-nightly.png": "256 px PNG of the Nightly icon",
+    "brucitepdf-nightly-1024.png": "padded 1024 px Apple-grid PNG",
+    "brucitepdf-nightly.ico": "16–256 px PNG entries for Windows",
+    "brucitepdf-nightly.icns": "16–1024 px PNG entries for macOS"
+  }
 }

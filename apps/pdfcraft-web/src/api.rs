@@ -51,7 +51,7 @@ mod web {
     use super::{command_params, enqueue};
 
     /// The app id in `window.<app>`.
-    const APP: &str = "pdfcraft";
+    const APP: &str = "brucitepdf";
 
     /// How often a waiting call looks for the app's reply, in milliseconds (about a frame).
     const POLL_MS: i32 = 16;
@@ -82,7 +82,7 @@ mod web {
             Box::pin(wait(replies, dispatch))
         });
         if let Err(e) = Rc::new(PageApi::new(APP, methods(), request)).install() {
-            eframe::web_sys::console::warn_1(&format!("PdfCraft: couldn't install window.{APP}: {e:?}").into());
+            eframe::web_sys::console::warn_1(&format!("BrucitePDF: couldn't install window.{APP}: {e:?}").into());
         }
     }
 

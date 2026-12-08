@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=BrucitePDF
+GenericName=PDF Editor
+Comment=Read, organize, combine, split, edit and secure PDFs
+Exec=brucitepdf %U
+TryExec=brucitepdf
+Icon=studio.norite.brucitepdf
+Terminal=false
+StartupNotify=true
+StartupWMClass=studio.norite.brucitepdf
+Categories=Office;Viewer;
+Keywords=pdf;viewer;editor;annotate;sign;forms;merge;split;
+MimeType=application/pdf;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the staged Arch launcher without building or opening PdfCraft.
+# Validate the staged Arch launcher without building or opening BrucitePDF.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,7 +19,7 @@ for arg in "$@"; do
 done
 RECORDER
 chmod 755 "$stage/bin/pdfcraft"
-cp "$stage/bin/pdfcraft" "$stage/bin/pdfcraft-cli"
+cp "$stage/bin/pdfcraft" "$stage/bin/brucitepdf-cli"
 
 bash "$HERE/nightly-arch-tar.sh" "$stage" "$work/stage" "$dst" "$base"
 tar -xzf "$dst/$base.tar.gz" -C "$work/extract"
@@ -29,11 +29,11 @@ mkdir -p "$work/installed"
 cp -R "$bin" "$work/installed/bin"
 bin="$work/installed/bin"
 mv "$bin/pdfcraft" "$bin/pdfcraft-nightly"
-mv "$bin/pdfcraft-cli" "$bin/pdfcraft-nightly-cli"
+mv "$bin/brucitepdf-cli" "$bin/pdfcraft-nightly-cli"
 
 test ! -e "$stage/bin/.pdfcraft-nightly"
 cmp "$stage/bin/pdfcraft" "$bin/.pdfcraft-nightly/pdfcraft"
-cmp "$stage/bin/pdfcraft-cli" "$bin/pdfcraft-nightly-cli"
+cmp "$stage/bin/brucitepdf-cli" "$bin/pdfcraft-nightly-cli"
 export HOME="$work/home with space"
 unset XDG_DATA_HOME PDFCRAFT_CONFIG_DIR
 expect() {

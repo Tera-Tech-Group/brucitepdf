@@ -29,15 +29,15 @@ fn string_value(resource: &[u8], key: &str) -> Option<String> {
 
 #[test]
 fn the_exe_has_version_info_with_the_package_version() {
-    let exe = std::fs::read(env!("CARGO_BIN_EXE_pdfcraft-cli")).unwrap();
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_brucitepdf-cli")).unwrap();
     let start = find(&exe, &utf16("VS_VERSION_INFO")).expect("no version resource");
     let resource = &exe[start..];
     for (key, value) in [
-        ("ProductName", "PdfCraft"),
-        ("FileDescription", "PdfCraft command-line tool"),
-        ("LegalCopyright", "Copyright (c) the PdfCraft contributors. MIT OR Apache-2.0."),
-        ("OriginalFilename", "pdfcraft-cli.exe"),
-        ("InternalName", "pdfcraft-cli"),
+        ("ProductName", "BrucitePDF"),
+        ("FileDescription", "BrucitePDF command-line tool"),
+        ("LegalCopyright", "Copyright (c) Norite. Based on PdfCraft (MIT OR Apache-2.0)."),
+        ("OriginalFilename", "brucitepdf-cli.exe"),
+        ("InternalName", "brucitepdf-cli"),
         ("FileVersion", env!("CARGO_PKG_VERSION")),
         ("ProductVersion", env!("CARGO_PKG_VERSION")),
     ] {

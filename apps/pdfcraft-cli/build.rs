@@ -26,16 +26,16 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
     let mut res = winresource::WindowsResource::new();
-    res.set("ProductName", "PdfCraft")
-        .set("FileDescription", "PdfCraft command-line tool")
-        .set("LegalCopyright", "Copyright (c) the PdfCraft contributors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "pdfcraft-cli.exe")
-        .set("InternalName", "pdfcraft-cli");
+    res.set("ProductName", "BrucitePDF")
+        .set("FileDescription", "BrucitePDF command-line tool")
+        .set("LegalCopyright", "Copyright (c) Norite. Based on PdfCraft (MIT OR Apache-2.0).")
+        .set("OriginalFilename", "brucitepdf-cli.exe")
+        .set("InternalName", "brucitepdf-cli");
     if let Err(e) = res.compile() {
         if std::env::var_os("PDFCRAFT_REQUIRE_WINRES").is_some() {
             println!("cargo::error=embedding Windows resources failed: {e}");
             return;
         }
-        println!("cargo:warning=pdfcraft-cli.exe built without version resources: {e}");
+        println!("cargo:warning=brucitepdf-cli.exe built without version resources: {e}");
     }
 }

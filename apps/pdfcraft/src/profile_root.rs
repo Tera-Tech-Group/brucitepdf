@@ -5,24 +5,24 @@ use std::path::PathBuf;
 use craft_nightly::AppProfileSpec;
 
 /// The app id of the nightly Flatpak bundle (`packaging/linux/flatpak-bundle.sh`).
-pub const NIGHTLY_FLATPAK_ID: &str = "ai.storyteller.pdfcraft.nightly";
+pub const NIGHTLY_FLATPAK_ID: &str = "studio.norite.brucitepdf.nightly";
 
 /// The app id eframe derives stable's storage folder from.
-const STABLE_APP_ID: &str = "ai.storyteller.pdfcraft";
+const STABLE_APP_ID: &str = "studio.norite.brucitepdf";
 
 /// The subfolder autosave and recovery write inside a nightly profile.
 pub const AUTOSAVE: &str = "autosave";
 
-const STABLE_DIR_NAMES: [&str; 3] = ["pdfcraft", "PdfCraft", "PrintCraft"];
+const STABLE_DIR_NAMES: [&str; 4] = ["brucitepdf", "BrucitePDF", "pdfcraft", "PdfCraft"];
 const FORBIDDEN_ENV_VARS: [&str; 1] = ["PDFCRAFT_CONFIG_DIR"];
-const PORTABLE_MARKERS: [&str; 3] = ["portable.txt", "PdfCraft.portable", "PdfCraftData"];
+const PORTABLE_MARKERS: [&str; 3] = ["portable.txt", "BrucitePDF.portable", "BrucitePDFData"];
 const PROFILE_FOLDERS: [&str; 5] = [AUTOSAVE, "logs", "single-instance", "dictionary", "Digital IDs"];
 
-/// Builds PDFCraft's [`AppProfileSpec`] for `craft_nightly` validation.
+/// Builds BrucitePDF's [`AppProfileSpec`] for `craft_nightly` validation.
 pub fn spec() -> AppProfileSpec {
     AppProfileSpec {
-        app_id: "pdfcraft",
-        display_name: "PdfCraft",
+        app_id: "brucitepdf",
+        display_name: "BrucitePDF",
         stable_dir_names: &STABLE_DIR_NAMES,
         stable_package_id: STABLE_APP_ID,
         nightly_package_id: NIGHTLY_FLATPAK_ID,
@@ -41,27 +41,27 @@ fn extra_forbidden_roots() -> Vec<PathBuf> {
     {
         for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
             if let Some(base) = non_empty_abs_env(key) {
-                roots.push(base.join("ArtCraft").join("PdfCraft"));
+                roots.push(base.join("Norite").join("BrucitePDF"));
             }
         }
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        roots.extend(["/usr/bin/pdfcraft", "/usr/local/bin/pdfcraft", "/opt/pdfcraft"].map(PathBuf::from));
+        roots.extend(["/usr/bin/brucitepdf", "/usr/local/bin/brucitepdf", "/opt/brucitepdf"].map(PathBuf::from));
         if let Some(home) = non_empty_abs_env("HOME") {
-            roots.push(home.join(".var/app/ai.storyteller.pdfcraft"));
+            roots.push(home.join(".var/app/studio.norite.brucitepdf"));
         }
     }
 
     #[cfg(target_os = "macos")]
     {
-        roots.push(PathBuf::from("/Applications/PdfCraft.app"));
+        roots.push(PathBuf::from("/Applications/BrucitePDF.app"));
         if let Some(home) = non_empty_abs_env("HOME") {
             let library = home.join("Library");
-            roots.push(library.join("Preferences/ai.storyteller.pdfcraft.plist"));
-            roots.push(library.join("Saved Application State/ai.storyteller.pdfcraft.savedState"));
-            roots.push(home.join("Applications/PdfCraft.app"));
+            roots.push(library.join("Preferences/studio.norite.brucitepdf.plist"));
+            roots.push(library.join("Saved Application State/studio.norite.brucitepdf.savedState"));
+            roots.push(home.join("Applications/BrucitePDF.app"));
         }
     }
 
@@ -82,7 +82,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use craft_nightly::{ProfileError, nightly_flatpak_id, validate_and_prepare_root};
+    use craft_nightly::{ProfileError, validate_and_prepare_root};
 
     use super::{FORBIDDEN_ENV_VARS, NIGHTLY_FLATPAK_ID, PORTABLE_MARKERS, PROFILE_FOLDERS, STABLE_DIR_NAMES, spec};
 
@@ -108,14 +108,13 @@ mod tests {
     }
 
     #[test]
-    fn spec_preserves_pdfcraft_isolation_contract() {
+    fn spec_preserves_brucitepdf_isolation_contract() {
         let spec = spec();
-        assert_eq!(spec.app_id, "pdfcraft");
-        assert_eq!(spec.display_name, "PdfCraft");
+        assert_eq!(spec.app_id, "brucitepdf");
+        assert_eq!(spec.display_name, "BrucitePDF");
         assert_eq!(spec.stable_dir_names, &STABLE_DIR_NAMES);
-        assert_eq!(spec.stable_package_id, "ai.storyteller.pdfcraft");
+        assert_eq!(spec.stable_package_id, "studio.norite.brucitepdf");
         assert_eq!(spec.nightly_package_id, NIGHTLY_FLATPAK_ID);
-        assert_eq!(nightly_flatpak_id(spec.app_id), NIGHTLY_FLATPAK_ID);
         assert_eq!(spec.profile_root_env, None);
         assert_eq!(spec.forbidden_env_vars, &FORBIDDEN_ENV_VARS);
         assert_eq!(spec.portable_markers, &PORTABLE_MARKERS);

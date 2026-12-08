@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # App-owned GUI-only Nightly for Apple silicon, compile step only (no signing material):
 #
-#   $DIST/pdfcraft-<version>-macos-aarch64-nightly.zip   PdfCraft Nightly.app, unsigned
+#   $DIST/brucitepdf-<version>-macos-aarch64-nightly.zip   BrucitePDF Nightly.app, unsigned
 #
 # Usage: packaging/macos/nightly.sh --arch aarch64
 #
@@ -28,15 +28,15 @@ nightly_refuse_signing_env
 nightly_init macos "$ARCH" aarch64-apple-darwin
 # Keep in sync with LSMinimumSystemVersion in Info.plist.in (as package.sh).
 export MACOSX_DEPLOYMENT_TARGET=11.0
-OUTPUT="$DIST/pdfcraft-$VERSION-macos-aarch64-nightly.zip"
+OUTPUT="$DIST/brucitepdf-$VERSION-macos-aarch64-nightly.zip"
 [[ ! -e "$OUTPUT" && ! -L "$OUTPUT" ]] || nightly_die 'refusing to replace an existing nightly archive'
 nightly_compile_gui
 
 APP="$NIGHTLY_WORK/stage/$MAC_NIGHTLY_APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/docs"
-cp "$NIGHTLY_GUI" "$APP/Contents/MacOS/PdfCraft"
-chmod 755 "$APP/Contents/MacOS/PdfCraft"
-cp "$ROOT/assets/app-icon/pdfcraft-nightly.icns" "$APP/Contents/Resources/pdfcraft-nightly.icns"
+cp "$NIGHTLY_GUI" "$APP/Contents/MacOS/BrucitePDF"
+chmod 755 "$APP/Contents/MacOS/BrucitePDF"
+cp "$ROOT/assets/app-icon/brucitepdf-nightly.icns" "$APP/Contents/Resources/brucitepdf-nightly.icns"
 # Launcher admits notices under Resources/docs, not beside the icon.
 nightly_copy_notices "$APP/Contents/Resources/docs"
 # The private mktemp cwd is the helper authority root: stage the template inside it.

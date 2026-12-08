@@ -31,10 +31,10 @@ const INTERNAL_ERROR: i64 = -32603;
 /// Longest JSON-RPC request line [`McpServer::serve`] buffers into memory (16 MiB).
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 
-const INSTRUCTIONS: &str = "PdfCraft edits PDFs. Open a file with doc_open to get a document id, then inspect \
+const INSTRUCTIONS: &str = "BrucitePDF edits PDFs. Open a file with doc_open to get a document id, then inspect \
 (doc_info, text_extract, text_find, page_render) or edit it (page_*, doc_set_info). Edits are undoable \
 (edit_undo) and stay in memory until doc_save. Page numbers are 1-based. Open documents are also \
-resources: pdfcraft://doc/{doc}/info, /text, /page/{page}/text and /page/{page}/image. \
+resources: brucitepdf://doc/{doc}/info, /text, /page/{page}/text and /page/{page}/image. \
 command_list discovers command ids and tool schemas; command_run executes one, command_batch runs several. \
 doc_inspect returns open document state; render_preview returns a bounded PNG.";
 
@@ -173,7 +173,7 @@ impl<S: Sessions> McpServer<S> {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false }, "resources": { "listChanged": false, "subscribe": false } },
-                    "serverInfo": { "name": "pdfcraft", "title": "PdfCraft", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": pdfcraft_engine::links::APP_PAGE },
+                    "serverInfo": { "name": "brucitepdf", "title": "BrucitePDF", "version": env!("CARGO_PKG_VERSION"), "websiteUrl": pdfcraft_engine::links::APP_PAGE },
                     "instructions": format!(
                         "{INSTRUCTIONS}{}{}",
                         if self.compact { COMPACT_INSTRUCTIONS } else { "" },
@@ -275,8 +275,8 @@ fn meta_tools() -> [Value; 2] {
     [
         json!({
             "name": TOOL_SEARCH,
-            "title": "Find PdfCraft tools",
-            "description": "Search and list all PdfCraft automation tools, including the core tools, with a one-sentence description each. Filter by query \
+            "title": "Find BrucitePDF tools",
+            "description": "Search and list all BrucitePDF automation tools, including the core tools, with a one-sentence description each. Filter by query \
         (words matched against name, title and description) and/or category (the name prefix: doc, page, text, form, …). \
         With name, return that one tool in full, including its input_schema. Run a tool with tool_call.",
             "inputSchema": {
@@ -289,12 +289,12 @@ fn meta_tools() -> [Value; 2] {
                 "required": [],
                 "additionalProperties": false,
             },
-            "annotations": { "title": "Find PdfCraft tools", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+            "annotations": { "title": "Find BrucitePDF tools", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
         }),
         json!({
             "name": TOOL_CALL,
-            "title": "Run any PdfCraft tool",
-            "description": "Run any PdfCraft tool by name with its arguments, exactly as if it were called directly. \
+            "title": "Run any BrucitePDF tool",
+            "description": "Run any BrucitePDF tool by name with its arguments, exactly as if it were called directly. \
         Find names and argument schemas with tool_search. The result is the tool's own result.",
             "inputSchema": {
                 "type": "object",
@@ -305,7 +305,7 @@ fn meta_tools() -> [Value; 2] {
                 "required": ["name"],
                 "additionalProperties": false,
             },
-            "annotations": { "title": "Run any PdfCraft tool", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false },
+            "annotations": { "title": "Run any BrucitePDF tool", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false },
         }),
     ]
 }
@@ -437,7 +437,7 @@ enum Resource {
 }
 
 fn parse_uri(uri: &str) -> Option<Resource> {
-    let rest = uri.strip_prefix("pdfcraft://doc/")?;
+    let rest = uri.strip_prefix("brucitepdf://doc/")?;
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let dpi = query.split('&').find_map(|kv| kv.strip_prefix("dpi=")).and_then(|v| v.parse::<f64>().ok());
     let parts: Vec<&str> = path.split('/').collect();
@@ -453,13 +453,13 @@ fn parse_uri(uri: &str) -> Option<Resource> {
 
 fn resource_templates() -> Value {
     json!([
-        { "uriTemplate": "pdfcraft://doc/{doc}/info", "name": "Document information", "mimeType": "application/json",
+        { "uriTemplate": "brucitepdf://doc/{doc}/info", "name": "Document information", "mimeType": "application/json",
           "description": "Metadata, pages, bookmarks, annotations, fields, links, layers, attachments, fonts and security of an open document (as doc_info)." },
-        { "uriTemplate": "pdfcraft://doc/{doc}/text", "name": "Document text", "mimeType": "text/plain",
+        { "uriTemplate": "brucitepdf://doc/{doc}/text", "name": "Document text", "mimeType": "text/plain",
           "description": "The text of every page in reading order, each page under a \"Page n\" heading." },
-        { "uriTemplate": "pdfcraft://doc/{doc}/page/{page}/text", "name": "Page text", "mimeType": "text/plain",
+        { "uriTemplate": "brucitepdf://doc/{doc}/page/{page}/text", "name": "Page text", "mimeType": "text/plain",
           "description": "The text of one page (1-based) in reading order." },
-        { "uriTemplate": "pdfcraft://doc/{doc}/page/{page}/image{?dpi}", "name": "Page image", "mimeType": "image/png",
+        { "uriTemplate": "brucitepdf://doc/{doc}/page/{page}/image{?dpi}", "name": "Page image", "mimeType": "image/png",
           "description": "One page (1-based) rendered to PNG; dpi 1–600, default 96." },
     ])
 }
@@ -475,29 +475,31 @@ impl<S: Sessions> McpServer<S> {
         let mut out = Vec::new();
         for d in docs.unwrap_or_default() {
             let (id, name) = (d["doc"].as_u64().unwrap_or(0), d["name"].as_str().unwrap_or("document"));
-            out.push(json!({ "uri": format!("pdfcraft://doc/{id}/info"), "name": format!("{name} (information)"), "mimeType": "application/json" }));
-            out.push(json!({ "uri": format!("pdfcraft://doc/{id}/text"), "name": format!("{name} (text)"), "mimeType": "text/plain" }));
+            out.push(
+                json!({ "uri": format!("brucitepdf://doc/{id}/info"), "name": format!("{name} (information)"), "mimeType": "application/json" }),
+            );
+            out.push(json!({ "uri": format!("brucitepdf://doc/{id}/text"), "name": format!("{name} (text)"), "mimeType": "text/plain" }));
             // Pages are listed for short documents; longer ones use the templates.
             let pages = d["pages"].as_u64().unwrap_or(0);
             if pages <= 50 {
                 for p in 1..=pages {
                     out.push(
-                        json!({ "uri": format!("pdfcraft://doc/{id}/page/{p}/image"), "name": format!("{name}, page {p}"), "mimeType": "image/png" }),
+                        json!({ "uri": format!("brucitepdf://doc/{id}/page/{p}/image"), "name": format!("{name}, page {p}"), "mimeType": "image/png" }),
                     );
                 }
             }
         }
         out.extend([
-            json!({"uri":"pdfcraft://document","name":"Open documents","mimeType":"application/json","description":"Session document state, as doc_inspect without arguments."}),
-            json!({"uri":"pdfcraft://commands","name":"Command catalog","mimeType":"application/json","description":"Commands and mapped tool schemas, as command_list without arguments."}),
+            json!({"uri":"brucitepdf://document","name":"Open documents","mimeType":"application/json","description":"Session document state, as doc_inspect without arguments."}),
+            json!({"uri":"brucitepdf://commands","name":"Command catalog","mimeType":"application/json","description":"Commands and mapped tool schemas, as command_list without arguments."}),
         ]);
         Ok(out)
     }
 
     fn read_resource(&mut self, uri: &str) -> Result<Value, (i64, String)> {
         if let Some(tool) = match uri {
-            "pdfcraft://document" => Some("doc_inspect"),
-            "pdfcraft://commands" => Some("command_list"),
+            "brucitepdf://document" => Some("doc_inspect"),
+            "brucitepdf://commands" => Some("command_list"),
             _ => None,
         } {
             let content =
@@ -634,7 +636,7 @@ mod tests {
         assert_eq!(replies[0]["error"]["code"], -32700);
         assert_eq!(replies[1]["error"]["code"], -32600);
         assert_eq!(replies[2]["id"], 1);
-        assert_eq!(replies[2]["result"]["serverInfo"]["name"], "pdfcraft");
+        assert_eq!(replies[2]["result"]["serverInfo"]["name"], "brucitepdf");
     }
 
     #[test]
@@ -651,10 +653,10 @@ mod tests {
 
     #[test]
     fn resource_uris_parse() {
-        assert_eq!(parse_uri("pdfcraft://doc/3/info"), Some(Resource::Info(3)));
-        assert_eq!(parse_uri("pdfcraft://doc/3/page/2/image?dpi=36"), Some(Resource::PageImage(3, 2, Some(36.0))));
-        assert_eq!(parse_uri("pdfcraft://doc/3/page/2/text"), Some(Resource::PageText(3, 2)));
-        assert_eq!(parse_uri("pdfcraft://doc/x/info"), None);
+        assert_eq!(parse_uri("brucitepdf://doc/3/info"), Some(Resource::Info(3)));
+        assert_eq!(parse_uri("brucitepdf://doc/3/page/2/image?dpi=36"), Some(Resource::PageImage(3, 2, Some(36.0))));
+        assert_eq!(parse_uri("brucitepdf://doc/3/page/2/text"), Some(Resource::PageText(3, 2)));
+        assert_eq!(parse_uri("brucitepdf://doc/x/info"), None);
         assert_eq!(parse_uri("file:///etc/passwd"), None);
     }
 
@@ -690,7 +692,7 @@ mod tests {
         for (i, version) in super::PROTOCOL_VERSIONS.iter().enumerate() {
             assert_eq!(replies[i]["id"], i + 1);
             assert_eq!(replies[i]["result"]["protocolVersion"], *version);
-            assert_eq!(replies[i]["result"]["serverInfo"]["name"], "pdfcraft");
+            assert_eq!(replies[i]["result"]["serverInfo"]["name"], "brucitepdf");
         }
         let fallback = &replies[super::PROTOCOL_VERSIONS.len()];
         assert_eq!(fallback["id"], 99);
@@ -717,7 +719,7 @@ mod tests {
         let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 4, "{replies:?}");
         assert_eq!(replies[0]["id"], 1);
-        assert_eq!(replies[0]["result"]["serverInfo"]["name"], "pdfcraft");
+        assert_eq!(replies[0]["result"]["serverInfo"]["name"], "brucitepdf");
         assert_eq!(replies[1]["id"], Value::Null);
         assert_eq!(replies[1]["error"]["code"], -32600);
         assert_eq!(replies[2], json!([{"jsonrpc": "2.0", "id": 2, "result": {}}]));

@@ -64,7 +64,7 @@ fn main() {
                             match fetch_bytes(&url).await {
                                 Ok(bytes) => opens.open_bytes(name, Arc::from(bytes)),
                                 Err(e) => {
-                                    eframe::web_sys::console::error_1(&format!("PdfCraft: could not fetch {url}: {e}").into());
+                                    eframe::web_sys::console::error_1(&format!("BrucitePDF: could not fetch {url}: {e}").into());
                                     // Shown in the app too, not only in the console (#173).
                                     let text = pdfcraft_ui_egui::i18n::fmt(
                                         pdfcraft_ui_egui::i18n::t("Couldn't open {name}: {e}"),
@@ -93,7 +93,7 @@ fn main() {
                         bridge.post_ready();
                     } else if query_param("host").as_deref() == Some("parent") {
                         eframe::web_sys::console::warn_1(
-                            &"PdfCraft: ?host=parent needs a framing page on the same origin; saves download instead".into(),
+                            &"BrucitePDF: ?host=parent needs a framing page on the same origin; saves download instead".into(),
                         );
                     }
                     // `?control`: `window.pdfcraft`, the page's command API (`api`). Opt-in: the control
@@ -169,7 +169,7 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 #[cfg(target_arch = "wasm32")]
 fn app_canvas() -> Option<web_sys::HtmlCanvasElement> {
     use eframe::wasm_bindgen::JsCast;
-    web_sys::window()?.document()?.get_element_by_id("pdfcraft").and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+    web_sys::window()?.document()?.get_element_by_id("brucitepdf").and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
 }
 
 /// Host modes: how the page embedding PdfCraft passes files in and takes saves back. The messages
@@ -197,8 +197,8 @@ mod host {
     use craft::platform::open::IntakeSender;
     use craft_web_host::web::{FileData, Host, Message};
 
-    /// The app id in the host messages (`pdfcraft:ready`).
-    const APP: &str = "pdfcraft";
+    /// The app id in the host messages (`brucitepdf:ready`).
+    const APP: &str = "brucitepdf";
 
     /// The name a file gets when the host sent none (the crate says `document` for a blank name).
     const DEFAULT_NAME: &str = "document.pdf";
@@ -262,13 +262,13 @@ mod host {
     fn queue_open(name: &str, data: &FileData, opens: &IntakeSender) {
         let name = if name == "document" { DEFAULT_NAME } else { name }.to_string();
         let FileData::Bytes(view) = data else {
-            eframe::web_sys::console::warn_1(&format!("PdfCraft: host file {name} came as a File; PdfCraft reads bytes only; not opened").into());
+            eframe::web_sys::console::warn_1(&format!("BrucitePDF: host file {name} came as a File; BrucitePDF reads bytes only; not opened").into());
             return;
         };
         // A file from the host is untrusted input: refuse an oversized one before copying it into the app's memory.
         if data.size() > MAX_OPEN_BYTES as f64 {
             eframe::web_sys::console::warn_1(
-                &format!("PdfCraft: host file is {} bytes, over the {} MiB host open limit; not opened", data.size(), MAX_OPEN_BYTES >> 20).into(),
+                &format!("BrucitePDF: host file is {} bytes, over the {} MiB host open limit; not opened", data.size(), MAX_OPEN_BYTES >> 20).into(),
             );
             return;
         }
