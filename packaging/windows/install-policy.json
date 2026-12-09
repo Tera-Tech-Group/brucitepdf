@@ -1,7 +1,7 @@
 {
   "id": "pdfcraft",
   "name": "BrucitePDF",
-  "upgradeCode": "EA00C367-7270-4C50-9D8B-A7A5C88AD27F",
+  "upgradeCode": "12863484-E83E-4B5C-89CF-CDCE7E377F34",
   "sources": [
     "brucitepdf.wxs",
     "installer-ui.wxs"
