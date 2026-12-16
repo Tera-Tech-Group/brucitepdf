@@ -35,6 +35,7 @@ fn the_exe_has_version_info_with_the_package_version() {
     for (key, value) in [
         ("ProductName", "BrucitePDF"),
         ("FileDescription", "BrucitePDF command-line tool"),
+        ("CompanyName", "Norite"),
         ("LegalCopyright", "Copyright (c) Norite. Based on PdfCraft (MIT OR Apache-2.0)."),
         ("OriginalFilename", "brucitepdf-cli.exe"),
         ("InternalName", "brucitepdf-cli"),

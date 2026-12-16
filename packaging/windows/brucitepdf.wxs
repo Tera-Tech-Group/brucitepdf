@@ -109,11 +109,11 @@
              run as a file handler ("This app can't run on your PC"). -->
         <RegistryValue Root="HKMU" Key="Software\Classes\BrucitePDF.Document" Value="PDF Document" Type="string" />
         <!-- A negative index selects the stable icon resource ID, rather than its position.
-             Resource 1 is the app's lion; resource 2 is the PDF document (build.rs). -->
+             Resource 1 is the app icon; resource 2 is the PDF document (build.rs). -->
         <RegistryValue Root="HKMU" Key="Software\Classes\BrucitePDF.Document\DefaultIcon" Value="&quot;[#PdfcraftExe]&quot;,-2" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\BrucitePDF.Document\shell\open\command" Value="&quot;[#PdfcraftExe]&quot; &quot;%1&quot;" Type="string" />
         <!-- No overlay on thumbnails and in the preview pane: without TypeOverlay, Windows paints
-             the default program's icon (the lion) over the lower-right corner of every PDF
+             the default program's icon over the lower-right corner of every PDF
              thumbnail, covering part of the page. An empty string means none ("Thumbnail
              Handlers", Microsoft Learn). -->
         <RegistryValue Root="HKMU" Key="Software\Classes\BrucitePDF.Document" Name="TypeOverlay" Value="" Type="string" />
@@ -123,7 +123,7 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\brucitepdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\brucitepdf.exe\shell\open\command" Value="&quot;[#PdfcraftExe]&quot; &quot;%1&quot;" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\BrucitePDF\Capabilities" Name="ApplicationName" Value="BrucitePDF" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\BrucitePDF\Capabilities" Name="ApplicationDescription" Value="Open-source PDF workbench" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\BrucitePDF\Capabilities" Name="ApplicationDescription" Value="A fast, local, private PDF editor" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\BrucitePDF\Capabilities" Name="ApplicationIcon" Value="[#PdfcraftExe],0" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\BrucitePDF\Capabilities\FileAssociations" Name=".pdf" Value="BrucitePDF.Document" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="BrucitePDF" Value="Software\BrucitePDF\Capabilities" Type="string" />

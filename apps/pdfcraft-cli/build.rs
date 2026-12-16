@@ -28,6 +28,7 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     res.set("ProductName", "BrucitePDF")
         .set("FileDescription", "BrucitePDF command-line tool")
+        .set("CompanyName", "Norite")
         .set("LegalCopyright", "Copyright (c) Norite. Based on PdfCraft (MIT OR Apache-2.0).")
         .set("OriginalFilename", "brucitepdf-cli.exe")
         .set("InternalName", "brucitepdf-cli");

@@ -25,10 +25,10 @@ use crate::PdfCraftApp;
 /// How often unsaved changes are written to the recovery folder.
 pub const AUTOSAVE_SECS: f64 = 60.0;
 
-/// The folder an earlier PdfCraft kept its recovery entries in (the portable data folder's
-/// `Recovery`, else `~/Library/Application Support/PdfCraft/Recovery` on macOS,
-/// `%LOCALAPPDATA%\PdfCraft\Recovery` on Windows, `$XDG_DATA_HOME/pdfcraft/recovery` elsewhere).
-/// What a crash left there is adopted into the current folder.
+/// BrucitePDF's recovery folder: the portable data folder's `Recovery`, else
+/// `~/Library/Application Support/BrucitePDF/Recovery` on macOS,
+/// `%LOCALAPPDATA%\BrucitePDF\Recovery` on Windows, and `$XDG_DATA_HOME/brucitepdf/recovery`
+/// elsewhere. Startup adopts this folder into the platform recovery directory when the two differ.
 pub fn default_dir() -> Option<PathBuf> {
     if let Some(root) = crate::settings::nightly_profile_root() {
         return Some(root.join("autosave"));
@@ -64,7 +64,7 @@ pub(crate) fn prepare_platform_recovery_dir() -> Option<PathBuf> {
 
 /// The OCR Verify screen's per-language user dictionary folder, next to the recovery store:
 /// the portable data folder's `Dictionary` in portable mode, otherwise
-/// `…/PdfCraft/Dictionary` in the platform's per-user data folder. `None` where files are not
+/// `…/BrucitePDF/Dictionary` in the platform's per-user data folder. `None` where files are not
 /// kept (the web build).
 pub fn default_dictionary_dir() -> Option<PathBuf> {
     if let Some(root) = crate::settings::nightly_profile_root() {

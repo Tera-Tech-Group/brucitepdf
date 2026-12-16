@@ -2,22 +2,22 @@
 
 ## If the window freezes at startup
 
-Keep the frozen window open. In File Explorer, paste `%APPDATA%\PdfCraft\data\logs` into the address bar. For a portable copy, open `PdfCraftData\logs` beside `pdfcraft.exe`. The current log is `pdfcraft.log`. Copy it before starting PdfCraft again. You can read it while the window is frozen.
+Keep the frozen window open. In File Explorer, paste `%APPDATA%\BrucitePDF\data\logs` into the address bar. For a portable copy, open `BrucitePDFData\logs` beside `brucitepdf.exe`. The current log is `brucitepdf.log`. Copy it before starting BrucitePDF again. You can read it while the window is frozen.
 
-From 0.23.1 onward, each `pdfcraft::startup` line records a stage and the elapsed milliseconds. The renderer lines identify the GPU and graphics backend. To extract those lines from the installed app, run this in PowerShell:
+From 0.23.1 onward, each `pdfcraft::startup` line records a stage and the elapsed milliseconds (the target name is the crate path). The renderer lines identify the GPU and graphics backend. To extract those lines from the installed app, run this in PowerShell:
 
 ```powershell
-Get-Content "$env:APPDATA\PdfCraft\data\logs\pdfcraft.log" |
+Get-Content "$env:APPDATA\BrucitePDF\data\logs\brucitepdf.log" |
     Select-String 'pdfcraft::startup|drawing on |renderer:|the GPU renderer'
 ```
 
-Include the last launch's matching lines, PdfCraft version, Windows version from `winver`, and whether you launched the Home screen or opened a PDF. The first UI pass means the application prepared the frame. It can still stall while the driver presents it. Review the excerpt before sharing it.
+Include the last launch's matching lines, BrucitePDF version, Windows version from `winver`, and whether you launched the Home screen or opened a PDF. The first UI pass means the application prepared the frame. It can still stall while the driver presents it. Review the excerpt before sharing it.
 
-For a comparison, close PdfCraft, open PowerShell in the folder containing `pdfcraft.exe`, and run:
+For a comparison, close BrucitePDF, open PowerShell in the folder containing `brucitepdf.exe`, and run:
 
 ```powershell
 $env:PDFCRAFT_RENDERER = 'gl'
-.\pdfcraft.exe
+.\brucitepdf.exe
 ```
 
 Closing this PowerShell window clears the override. Report whether the same operation works with OpenGL.

@@ -70,20 +70,20 @@ do not contact a desktop session bus. Page and document colours retain their exi
 
 ## Logs
 
-The desktop app writes its `log` records to standard error and to `logs/pdfcraft.log` in its
-data folder: Linux and FreeBSD `~/.local/share/pdfcraft/logs/` (or
-`$XDG_DATA_HOME/pdfcraft/logs/`), macOS `~/Library/Application Support/PdfCraft/logs/`, Windows
-`%APPDATA%\PdfCraft\data\logs\`. In portable mode (a `portable.txt` file next to the executable, as
-the Windows portable zip ships) the settings folder is `PdfCraftData\` beside the executable, and
-crash recovery and new digital IDs go there too. A start from a desktop menu, Finder or the Start
+The desktop app writes its `log` records to standard error and to `logs/brucitepdf.log` in its
+data folder: Linux and FreeBSD `~/.local/share/brucitepdf/logs/` (or
+`$XDG_DATA_HOME/brucitepdf/logs/`), macOS `~/Library/Application Support/BrucitePDF/logs/`, Windows
+`%APPDATA%\BrucitePDF\data\logs\`. In portable mode (a `portable.txt` file next to the executable, as
+the Windows portable zip ships) the settings folder is `BrucitePDFData\` beside the executable, and
+crash recovery and new digital IDs go there too (`BrucitePDFData\logs\brucitepdf.log`). A start from a desktop menu, Finder or the Start
 menu has no terminal, so this file is what to attach to a bug report: a failed autosave, a page that
 would not render, a render worker that could not start and the report of an internal error all land
 there.
-Each launch moves the previous log to `pdfcraft.1.log` (and that one to `pdfcraft.2.log`), so the
+Each launch moves the previous log to `brucitepdf.1.log` (and that one to `brucitepdf.2.log`), so the
 log of a run that crashed survives the next start. The file stops growing at 16 MiB. `--version`
 writes no file.
 
-By default PdfCraft's own crates (`pdfcraft*`) log at `info` and everything else at `warn`.
+By default BrucitePDF's own crates (`pdfcraft*`, the module path the crates still use) log at `info` and everything else at `warn`.
 `RUST_LOG` replaces that with env_logger-style directives, for example `RUST_LOG=debug`,
 `RUST_LOG=warn,pdfcraft_render=trace` or `RUST_LOG=info,wgpu_core=warn`; a directive ending in `*`
 covers every target starting with it (`pdfcraft*=debug`). The logger is
@@ -101,7 +101,7 @@ at a correspondingly lower scale instead of panicking in `Surface::configure` (v
 stretched over the window: softer, but complete and lined up with the pointer. wgpu's GL backend
 copies it unscaled into a corner of the window instead.
 
-For blurry or incorrectly scaled UI reports, attach `pdfcraft.log`. Look for the successful
+For blurry or incorrectly scaled UI reports, attach `brucitepdf.log`. Look for the successful
 startup `renderer:` line, which records the wgpu adapter, device type, backend and enabled texture
 limit, or the OpenGL renderer. Also look for the `drawing it at … and scaling it up` warning: it
 means PdfCraft hit the surface-size safety fallback and rendered below the physical window size, so
@@ -128,9 +128,9 @@ driver's shader compilation, and explicit `PDFCRAFT_RENDERER=wgpu` still disable
 
 ## Back up or recover preferences on Windows
 
-Close PdfCraft before copying its settings. For an installed copy, paste `%APPDATA%\PdfCraft` into File Explorer and back up `config.toml`. For a portable copy, back up `PdfCraftData\config.toml` beside the executable. To restore a backup, keep a copy of the current file, put the backup in the same folder, and reopen PdfCraft. Settings may contain recent paths, comment authors and other personal information.
+Close BrucitePDF before copying its settings. For an installed copy, paste `%APPDATA%\BrucitePDF` into File Explorer and back up `config.toml`. For a portable copy, back up `BrucitePDFData\config.toml` beside `brucitepdf.exe`. To restore a backup, keep a copy of the current file, put the backup in the same folder, and reopen BrucitePDF. Settings may contain recent paths, comment authors and other personal information.
 
-To recover a 0.22 setup after preferences reset in 0.23.0, first close the app and make a backup of the current `config.toml`. In an installed copy, check for the old `%APPDATA%\PdfCraft\data\app.ron`. In a portable copy, check `PdfCraftData\app.ron`. Keep a backup of this file too. Move the current `config.toml` to a backup name and open PdfCraft 0.23.1. It imports the older profile if its PdfCraft settings are still present. To return to settings you already changed in 0.23, close PdfCraft and restore your backed-up `config.toml`.
+A first launch can import an `app.ron` left by PdfCraft (`%APPDATA%\PdfCraft\data\app.ron`, or `PdfCraftData\app.ron` next to a portable copy). That import reads the file. It does not rename PdfCraft's folder. Crash recovery for this app is `%LOCALAPPDATA%\BrucitePDF\Recovery` (or `BrucitePDFData\Recovery` in portable mode).
 
 ## Preferences
 
@@ -141,7 +141,7 @@ On first launch after upgrading, existing `app.ron` preferences are copied from 
 data folder without replacing an existing configuration file. The old copy is retained;
 logs, crash recovery and digital IDs stay in their data locations. If migration fails,
 the app logs the failure and continues using the original preferences folder.
-The existing PrintCraft-to-PdfCraft migration runs first. macOS, Windows and portable
+The existing PrintCraft-to-BrucitePDF folder move runs first. macOS, Windows and portable
 copies retain their current preferences locations.
 
 Preferences ▸ Documents and view ▸ **Show form field reminder** controls the ordinary

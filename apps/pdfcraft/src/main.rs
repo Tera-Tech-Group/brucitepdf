@@ -13,10 +13,10 @@
 //!  --page-gaps on|off  --default-page-gaps on|off  --recent-files 0..50
 //!  --combine-view grid|list  --combine-zoom 60..200`
 //! `--combine files…` adds the files to the Combine files tab (File Explorer's "Combine files in
-//! PdfCraft", #585), of the PdfCraft already running when there is one.
+//! BrucitePDF", #585), of the BrucitePDF already running when there is one.
 //!
 //! `--new-window` opens a window of its own. Without it, on Windows, a launch that only names files
-//! hands them to the PdfCraft already running, where they open as tabs (`single_instance`).
+//! hands them to the BrucitePDF already running, where they open as tabs (`single_instance`).
 //!
 //! `--control <PORT>` enables the UI control channel (off by default): the app listens on
 //! 127.0.0.1:<PORT> (`0` picks a free one) and asks for the token `--control-token <TOKEN>` or
@@ -188,7 +188,7 @@ fn print_and_exit(text: &str) -> eframe::Result {
 
 // PLAN: assumed pdfcraft_ui_egui::settings::{resolution() -> &'static craft::settings::Resolved (the portable_dir() resolution), open() -> Store, dictionary_dir() -> Option<PathBuf>} (pdf-shell-w9).
 /// The preferences folder (`app.ron`, docs/development.md), as the settings resolution chose it:
-/// `PdfCraftData` beside the executable in portable mode (#157), else the platform's folder.
+/// `BrucitePDFData` beside the executable in portable mode (#157), else the platform's folder.
 fn settings_dir() -> Option<std::path::PathBuf> {
     pdfcraft_ui_egui::settings::resolution().dir.clone()
 }
@@ -238,19 +238,20 @@ fn portable() -> bool {
     pdfcraft_ui_egui::settings::resolution().rule == craft::settings::Rule::Portable
 }
 
-/// Move the settings and crash-recovery folders of the app's former name, PrintCraft, to the new
-/// name once, so an upgrade keeps recent files, preferences and unsaved work. Best effort: a
-/// folder is left alone when the new one already exists or the move fails. A portable copy leaves
-/// the per-user folders alone.
+/// Move the eframe state and Windows recovery folder of the app's former name, PrintCraft, into
+/// BrucitePDF's folders once. Best effort: a folder is left alone when the new one already exists
+/// or the move fails. A portable copy leaves the per-user folders alone. An installed PdfCraft
+/// (the open-source app) is not renamed: its folder stays put, and first-run settings import can
+/// still read it.
 fn migrate_legacy_folders() {
     if is_nightly() || portable() {
         return;
     }
-    let mut moves = vec![(eframe::storage_dir("PrintCraft"), eframe::storage_dir("PdfCraft"))];
+    let mut moves = vec![(eframe::storage_dir("PrintCraft"), eframe::storage_dir("BrucitePDF"))];
     // Recovery lives in the settings folder except on Windows, where it is under %LOCALAPPDATA%.
     if cfg!(windows) {
         let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
-        moves.push((local.as_ref().map(|d| d.join("PrintCraft")), local.map(|d| d.join("PdfCraft"))));
+        moves.push((local.as_ref().map(|d| d.join("PrintCraft")), local.as_ref().map(|d| d.join("BrucitePDF"))));
     }
     for (old, new) in moves {
         let (Some(old), Some(new)) = (old, new) else { continue };
@@ -313,7 +314,7 @@ fn main() -> eframe::Result {
         std::process::exit(i32::from(result.is_err()));
     }
     // First, so the panic hook and every start-up warning are recorded.
-    let logger = craft::platform::logs::install(craft::platform::logs::LogNames::new("brucitepdf"));
+    let logger = install_logger();
     if let Some(value) = pdfcraft_platform::crypto_env::dropped() {
         let name = pdfcraft_platform::crypto_env::IA32CAP;
         log::warn!("{name} was set to {value}; BrucitePDF started again without it (aws-lc stops on a CPU feature the processor lacks)");
@@ -465,6 +466,27 @@ fn main() -> eframe::Result {
     };
     nightly_session::finish_once(&nightly_watch, started.get());
     final_result
+}
+
+/// The log file is `brucitepdf.log`. `LogNames` would also filter with `warn,brucitepdf*=info`,
+/// which drops this app's info records: the crates and [`startup_stage`] still use the `pdfcraft`
+/// module path. A Start-menu launch sets no `RUST_LOG`, so the default filter keeps `pdfcraft*=info`
+/// and the file name stays `brucitepdf.log`.
+fn install_logger() -> Option<&'static craft::platform::logs::AppLogger> {
+    use craft::platform::logs::{AppLogger, Filter, LogNames};
+    use std::sync::OnceLock;
+    static LOGGER: OnceLock<AppLogger> = OnceLock::new();
+    let names = LogNames::new("brucitepdf");
+    let spec = match std::env::var("RUST_LOG") {
+        Ok(value) if !value.trim().is_empty() => value,
+        _ => "warn,pdfcraft*=info".to_owned(),
+    };
+    let filter = Filter::parse(&spec);
+    let max = filter.max();
+    let logger = LOGGER.get_or_init(|| AppLogger::new(names, filter, true));
+    log::set_logger(logger).ok()?;
+    log::set_max_level(max);
+    Some(logger)
 }
 
 fn startup_stage(start: std::time::Instant, stage: &str) {
@@ -828,7 +850,7 @@ fn app_creator<'a>(
 
 /// Tell the user when wgpu draws on the processor (WARP on Windows, llvmpipe on Linux) rather than
 /// a GPU, which makes everything slower. egui-wgpu only logs it, so the reporter of #519 had to find
-/// it in pdfcraft.log. The OpenGL fallback isn't covered: glow only reports its renderer through
+/// it in brucitepdf.log. The OpenGL fallback isn't covered: glow only reports its renderer through
 /// `unsafe` calls.
 fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::DeviceType) {
     if device_type == eframe::wgpu::DeviceType::Cpu {
