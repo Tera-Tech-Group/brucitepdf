@@ -241,8 +241,7 @@ fn portable() -> bool {
 /// Move the eframe state and Windows recovery folder of the app's former name, PrintCraft, into
 /// BrucitePDF's folders once. Best effort: a folder is left alone when the new one already exists
 /// or the move fails. A portable copy leaves the per-user folders alone. An installed PdfCraft
-/// (the open-source app) is not renamed: its folder stays put, and first-run settings import can
-/// still read it.
+/// is not read, moved, or renamed.
 fn migrate_legacy_folders() {
     if is_nightly() || portable() {
         return;

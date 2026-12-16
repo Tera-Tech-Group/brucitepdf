@@ -130,15 +130,16 @@ driver's shader compilation, and explicit `PDFCRAFT_RENDERER=wgpu` still disable
 
 Close BrucitePDF before copying its settings. For an installed copy, paste `%APPDATA%\BrucitePDF` into File Explorer and back up `config.toml`. For a portable copy, back up `BrucitePDFData\config.toml` beside `brucitepdf.exe`. To restore a backup, keep a copy of the current file, put the backup in the same folder, and reopen BrucitePDF. Settings may contain recent paths, comment authors and other personal information.
 
-A first launch can import an `app.ron` left by PdfCraft (`%APPDATA%\PdfCraft\data\app.ron`, or `PdfCraftData\app.ron` next to a portable copy). That import reads the file. It does not rename PdfCraft's folder. Crash recovery for this app is `%LOCALAPPDATA%\BrucitePDF\Recovery` (or `BrucitePDFData\Recovery` in portable mode).
+A first launch does not read a PdfCraft profile (`%APPDATA%\PdfCraft`, `PdfCraftData`, or an `app.ron` entry named `pdfcraft`). Those files stay where they are. A one-time move still renames a PrintCraft folder to BrucitePDF when BrucitePDF's folder is not already there. Crash recovery for this app is `%LOCALAPPDATA%\BrucitePDF\Recovery` (or `BrucitePDFData\Recovery` in portable mode).
 
 ## Preferences
 
 Linux and FreeBSD store `app.ron` in `$XDG_CONFIG_HOME/pdfcraft/`, or
 `~/.config/pdfcraft/` when that variable is unset, empty or relative. This follows the
 [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/).
-On first launch after upgrading, existing `app.ron` preferences are copied from the old
-data folder without replacing an existing configuration file. The old copy is retained;
+On first launch, a PrintCraft `app.ron` can still be imported. A PdfCraft profile is not
+read, and its files are not moved. An imported file is copied without replacing an existing
+configuration file. The old copy is retained;
 logs, crash recovery and digital IDs stay in their data locations. If migration fails,
 the app logs the failure and continues using the original preferences folder.
 The existing PrintCraft-to-BrucitePDF folder move runs first. macOS, Windows and portable

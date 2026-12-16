@@ -60,3 +60,22 @@ fn an_app_ron_from_the_last_release_imports_every_family_once() {
     assert_eq!(again.get().view.author.as_deref(), Some("Printer"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_pdfcraft_only_app_ron_is_not_imported() {
+    let root = std::env::temp_dir().join(format!("pdfcraft-legacy-skip-{}", std::process::id()));
+    let (source, config) = (root.join("source"), root.join("config"));
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+    let pdfcraft = serde_json::json!({ "author": "From PdfCraft", "recent_limit": 3 }).to_string();
+    let original = format!("{{\"pdfcraft\": {}}}", ron_string(&pdfcraft));
+    std::fs::write(source.join("app.ron"), &original).unwrap();
+
+    let (store, _report) = SettingsStore::open_with(
+        OpenOptions::<PdfCraftSettings>::new(Location::Dir(config.clone())).legacy(legacy_files_in(std::slice::from_ref(&source))),
+    );
+    assert_eq!(store.get().view.author, None);
+    assert_eq!(store.get().recent.recent_limit, None);
+    assert_eq!(std::fs::read_to_string(source.join("app.ron")).unwrap(), original);
+    let _ = std::fs::remove_dir_all(&root);
+}

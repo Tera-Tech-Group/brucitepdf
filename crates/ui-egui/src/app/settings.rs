@@ -366,15 +366,9 @@ fn legacy_folders(resolved: &craft::settings::Resolved) -> Vec<PathBuf> {
         return resolved.dir.iter().cloned().collect();
     }
     let mut folders: Vec<_> = resolved.dir.iter().cloned().collect();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-        folders.extend(config.map(|c| c.join("pdfcraft")));
-    }
-    folders.extend(eframe::storage_dir("PdfCraft"));
+    // PrintCraft is the one-time former name whose `app.ron` may still be imported.
+    // A PdfCraft profile (`%APPDATA%\PdfCraft`, `~/.config/pdfcraft`, and the `pdfcraft`
+    // key) is a different product and is not read. Those files are left where they are.
     folders.extend(eframe::storage_dir("PrintCraft"));
     folders
 }
@@ -401,28 +395,27 @@ fn legacy_search_respects_the_selected_profile() {
         assert_eq!(resolve(rule, Some(profile.clone())), vec![profile.clone()]);
     }
     assert!(resolve(Rule::Isolated("PDFCRAFT_CONFIG_DIR".into()), None).is_empty());
-    assert_eq!(resolve(Rule::Platform, Some(profile.clone())).first(), Some(&profile));
+    let platform = resolve(Rule::Platform, Some(profile.clone()));
+    assert_eq!(platform.first(), Some(&profile));
+    assert!(
+        platform.iter().all(|path| {
+            path.components().all(|component| {
+                let name = component.as_os_str().to_string_lossy();
+                name != "PdfCraft" && name != "pdfcraft" && name != "PdfCraftData"
+            })
+        }),
+        "a PdfCraft profile is not a first-launch import source: {platform:?}"
+    );
 }
 
-/// The `app.ron` of each folder, a PdfCraft entry then a PrintCraft entry, in folder order.
+/// The `app.ron` of each folder, read only for a PrintCraft entry. A `pdfcraft` entry is not imported.
 pub fn legacy_files_in(folders: &[PathBuf]) -> Vec<LegacyFile<PdfCraftSettings>> {
-    folders
-        .iter()
-        .flat_map(|folder| {
-            let path = folder.join("app.ron");
-            [LegacyFile { path: path.clone(), parse: parse_app_ron_pdfcraft }, LegacyFile { path, parse: parse_app_ron_printcraft }]
-        })
-        .collect()
+    folders.iter().map(|folder| LegacyFile { path: folder.join("app.ron"), parse: parse_app_ron_printcraft }).collect()
 }
 
 type Parsed = Result<(PdfCraftSettings, Vec<SectionError>), String>;
 
-/// An `app.ron` written by PdfCraft: the JSON string under `pdfcraft`.
-fn parse_app_ron_pdfcraft(bytes: &[u8]) -> Parsed {
-    parse_app_ron(bytes, "pdfcraft")
-}
-
-/// An `app.ron` written by PrintCraft, PdfCraft's former name: the JSON string under `printcraft`.
+/// An `app.ron` written by PrintCraft, the app's former name: the JSON string under `printcraft`.
 fn parse_app_ron_printcraft(bytes: &[u8]) -> Parsed {
     parse_app_ron(bytes, "printcraft")
 }
