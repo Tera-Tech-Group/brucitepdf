@@ -816,13 +816,13 @@ mod tests {
     fn finds_the_models_in_every_release_package_layout() {
         let base = std::env::temp_dir().join(format!("pdfcraft-ocr-layouts-{}", std::process::id()));
         let layouts = [
-            ("windows", "PdfCraft", "PdfCraft/models"),
-            ("macos", "PdfCraft.app/Contents/MacOS", "PdfCraft.app/Contents/Resources/models"),
-            ("linux-deb-rpm", "usr/bin", "usr/share/pdfcraft/models"),
-            ("linux-tar", "pdfcraft-1.0.0-linux-x86_64/bin", "pdfcraft-1.0.0-linux-x86_64/share/pdfcraft/models"),
-            ("appimage", "PdfCraft.AppDir/usr/bin", "PdfCraft.AppDir/usr/share/pdfcraft/models"),
-            ("flatpak", "app/bin", "app/share/pdfcraft/models"),
-            ("freebsd", "usr/local/bin", "usr/local/share/pdfcraft/models"),
+            ("windows", "BrucitePDF", "BrucitePDF/models"),
+            ("macos", "BrucitePDF.app/Contents/MacOS", "BrucitePDF.app/Contents/Resources/models"),
+            ("linux-deb-rpm", "usr/bin", "usr/share/brucitepdf/models"),
+            ("linux-tar", "brucitepdf-1.0.0-linux-x86_64/bin", "brucitepdf-1.0.0-linux-x86_64/share/brucitepdf/models"),
+            ("appimage", "BrucitePDF.AppDir/usr/bin", "BrucitePDF.AppDir/usr/share/brucitepdf/models"),
+            ("flatpak", "app/bin", "app/share/brucitepdf/models"),
+            ("freebsd", "usr/local/bin", "usr/local/share/brucitepdf/models"),
         ];
         for (name, exe_dir, models_dir) in layouts {
             let root = base.join(name);

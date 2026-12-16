@@ -134,8 +134,8 @@ A first launch does not read a PdfCraft profile (`%APPDATA%\PdfCraft`, `PdfCraft
 
 ## Preferences
 
-Linux and FreeBSD store `app.ron` in `$XDG_CONFIG_HOME/pdfcraft/`, or
-`~/.config/pdfcraft/` when that variable is unset, empty or relative. This follows the
+Linux and FreeBSD store settings in `$XDG_CONFIG_HOME/BrucitePDF/`, or
+`~/.config/BrucitePDF/` when that variable is unset, empty or relative. This follows the
 [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/).
 On first launch, a PrintCraft `app.ron` can still be imported. A PdfCraft profile is not
 read, and its files are not moved. An imported file is copied without replacing an existing
@@ -164,7 +164,7 @@ reports the persistent choice even with no document open.
 |---|---|
 | `RUST_LOG` | Log levels for standard error and the log file (see [Logs](#logs)) |
 | `RUST_BACKTRACE` | `1` adds a backtrace to the report of an internal error |
-| `XDG_CONFIG_HOME` | Linux/FreeBSD: absolute configuration base for `pdfcraft/app.ron`; defaults to `~/.config` |
+| `XDG_CONFIG_HOME` | Linux/FreeBSD: absolute configuration base for `BrucitePDF/`; defaults to `~/.config` |
 | `XDG_DATA_HOME` | Linux/FreeBSD: base of the log folder and crash recovery; previous preferences are migrated from here |
 | `WGPU_POWER_PREF` | GPU choice; by default PdfCraft draws on the GPU the Wayland compositor draws with (it says so through linux-dmabuf feedback), else the GPU that drives the primary display (Windows) or the built-in panel (Linux), else the low-power (integrated) GPU. The log says which one was chosen |
 | `WGPU_BACKEND` | Graphics backend; by default Windows uses Direct3D 12, falling back to OpenGL |

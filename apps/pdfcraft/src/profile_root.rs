@@ -13,8 +13,10 @@ const STABLE_APP_ID: &str = "studio.norite.brucitepdf";
 /// The subfolder autosave and recovery write inside a nightly profile.
 pub const AUTOSAVE: &str = "autosave";
 
-const STABLE_DIR_NAMES: [&str; 4] = ["brucitepdf", "BrucitePDF", "pdfcraft", "PdfCraft"];
-const FORBIDDEN_ENV_VARS: [&str; 1] = ["PDFCRAFT_CONFIG_DIR"];
+/// Directory names this app owns. PdfCraft is a different product: its folders are not
+/// listed, so a nightly profile check does not resolve or refuse them.
+const STABLE_DIR_NAMES: [&str; 2] = ["brucitepdf", "BrucitePDF"];
+const FORBIDDEN_ENV_VARS: [&str; 0] = [];
 const PORTABLE_MARKERS: [&str; 3] = ["portable.txt", "BrucitePDF.portable", "BrucitePDFData"];
 const PROFILE_FOLDERS: [&str; 5] = [AUTOSAVE, "logs", "single-instance", "dictionary", "Digital IDs"];
 
