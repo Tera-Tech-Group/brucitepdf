@@ -21,7 +21,7 @@ let layer = visible_text_layer(&placed, &plan);          // visible text: the ed
 - **Engines behind one trait.** A [`Recognizer`] reports its `id`, whether it is `available`,
   the languages it reads, and reads `Vec<Line>` from an image. Two exist: the pure-Rust
   `OcrsRecognizer` (the `ocrs` crate, MIT/Apache-2.0, with its pre-trained models,
-  CC-BY-SA-4.0, fetched by `cargo xtask models`; found via `$PDFCRAFT_MODELS` or `models/`
+  CC-BY-SA-4.0, fetched by `cargo xtask models`; found via `$BRUCITEPDF_MODELS` or `models/`
   beside the executable — see ATTRIBUTION.toml), and — off the web build —
   `tesseract::TesseractCli`, which drives an installed `tesseract` binary as an external
   process: never linked, bundled or downloaded. Implementations are shared across threads
@@ -96,6 +96,13 @@ applies text corrections at the stored original boxes through its stale-document
 or discards the result. Empty corrections remove words. Searchable acceptance is one undo
 step; editable acceptance writes a separate file. `ocr_dictionary` reads or atomically
 updates the UI's per-language dictionary format through an explicitly root-confined path.
+
+`ocr_engines` lists the engines this install can run (Tesseract, `ocrs`, and any add-on under the
+add-on folders, each with its languages and whether it can run); `engine` or `model` on the
+recognition tools names an add-on, and `language` takes one code or a `+` set (`en+fr`) every
+code of which the chosen engine reads. On "automatic" beside a named add-on, Tesseract joins
+only when it reads every requested code as named. An add-on whose alphabet is fixed lists as
+runnable, but a page whose text falls outside that alphabet is skipped, not read.
 
 Not yet: languages beyond the tested set (the `ocrs` models read only unaccented Latin; the
 Tesseract side is bounded by its allow-list and whatever its installed language packs cover),

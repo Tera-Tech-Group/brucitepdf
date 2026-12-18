@@ -34,6 +34,10 @@ pub const LANGUAGES: &[(&str, &str)] = &[("en", "English")];
 /// The model files, as named in ATTRIBUTION.toml.
 pub const DETECTION_MODEL: &str = "text-detection.onnx";
 pub const RECOGNITION_MODEL: &str = "text-recognition.onnx";
+
+/// The (detection, recognition) file pairs a model folder may hold, preferred first: the current
+/// ONNX files, then the legacy RTEN files.
+pub const MODEL_PAIRS: [(&str, &str); 2] = [(DETECTION_MODEL, RECOGNITION_MODEL), ("text-detection.rten", "text-recognition.rten")];
 /// Their SHA-256s, as in ATTRIBUTION.toml. [`Ocr::from_bytes`] loads nothing else: rten's ONNX
 /// parser can spin forever on bytes that aren't a model (64 × 0xff does).
 pub const DETECTION_MODEL_SHA256: &str = "a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe";
@@ -55,24 +59,19 @@ pub struct Models {
 
 impl Models {
     pub fn dirs_beside_exe(exe_dir: &Path) -> Vec<PathBuf> {
-        vec![
-            exe_dir.join("models"),
-            exe_dir.join("../Resources/models"),
-            exe_dir.join("../share/brucitepdf/models"),
-            exe_dir.join("../share/pdfcraft/models"),
-        ]
+        vec![exe_dir.join("models"), exe_dir.join("../Resources/models"), exe_dir.join("../share/brucitepdf/models")]
     }
 
     /// The models in `dir`, preferring current ONNX files over legacy RTEN files. An incomplete
     /// update never mixes formats or hides an intact legacy pair.
     pub fn in_dir(dir: &Path) -> Option<Models> {
-        [(DETECTION_MODEL, RECOGNITION_MODEL), ("text-detection.rten", "text-recognition.rten")].into_iter().find_map(|(detection, recognition)| {
+        MODEL_PAIRS.into_iter().find_map(|(detection, recognition)| {
             let m = Models { detection: dir.join(detection), recognition: dir.join(recognition) };
             (m.detection.is_file() && m.recognition.is_file()).then_some(m)
         })
     }
 
-    /// Look for the models: `$PDFCRAFT_MODELS`, then `models/` beside the executable (and
+    /// Look for the models: `$BRUCITEPDF_MODELS`, then `models/` beside the executable (and
     /// `Resources/models` in a macOS bundle), then the source tree's `assets/models/`.
     pub fn find() -> Option<Models> {
         Self::search_dirs().iter().find_map(|d| Self::in_dir(d))
@@ -81,7 +80,7 @@ impl Models {
     /// The directories [`Models::find`] looks in, in order.
     pub fn search_dirs() -> Vec<PathBuf> {
         let mut dirs = Vec::new();
-        if let Some(d) = std::env::var_os("PDFCRAFT_MODELS") {
+        if let Some(d) = std::env::var_os("BRUCITEPDF_MODELS") {
             dirs.push(PathBuf::from(d));
         }
         if let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
@@ -157,6 +156,14 @@ impl Ocr {
             rten::Model::load(data).map_err(|e| OcrError::Load(name.into(), e.to_string()))
         };
         Self::with_models(load(DETECTION_MODEL, DETECTION_MODEL_SHA256, detection)?, load(RECOGNITION_MODEL, RECOGNITION_MODEL_SHA256, recognition)?)
+    }
+
+    /// Load the models from the contents of files the user installed (an OCR add-on's folder):
+    /// no pinned digest, the trust [`Ocr::load`] gives the models folder. The caller reads the
+    /// files and checks any digest their manifest lists; `name` names them in an error.
+    pub fn from_installed_bytes(name: &str, detection: Vec<u8>, recognition: Vec<u8>) -> Result<Ocr, OcrError> {
+        let load = |data: Vec<u8>| rten::Model::load(data).map_err(|e| OcrError::Load(name.into(), e.to_string()));
+        Self::with_models(load(detection)?, load(recognition)?)
     }
 
     fn with_models(detection: rten::Model, recognition: rten::Model) -> Result<Ocr, OcrError> {
@@ -266,18 +273,26 @@ pub struct OcrsRecognizer {
     /// Loaded from bytes ([`OcrsRecognizer::from_ocr`]), not from model files: it stays
     /// available without them.
     in_memory: bool,
+    /// The languages an add-on's manifest states; empty means [`LANGUAGES`].
+    languages: Vec<(String, String)>,
 }
 
 impl OcrsRecognizer {
     /// Load the models from `models`.
     pub fn load(models: &Models) -> Result<OcrsRecognizer, OcrError> {
-        Ok(OcrsRecognizer { engine: Ocr::load(models)?, in_memory: false })
+        Ok(OcrsRecognizer { engine: Ocr::load(models)?, in_memory: false, languages: Vec::new() })
     }
 
     /// A recogniser loaded some other way than from model files: the web build downloads the
     /// models and loads them with [`Ocr::from_bytes`].
     pub fn from_ocr(engine: Ocr) -> OcrsRecognizer {
-        OcrsRecognizer { engine, in_memory: true }
+        OcrsRecognizer { engine, in_memory: true, languages: Vec::new() }
+    }
+
+    /// An add-on's models, read with [`Ocr::from_installed_bytes`], reading the `languages` its
+    /// manifest states (codes, each its own name); none stated means [`LANGUAGES`].
+    pub fn from_addon(engine: Ocr, languages: &[String]) -> OcrsRecognizer {
+        OcrsRecognizer { engine, in_memory: true, languages: languages.iter().map(|l| (l.clone(), l.clone())).collect() }
     }
 
     /// Load the models found by [`Models::find`].
@@ -296,6 +311,9 @@ impl Recognizer for OcrsRecognizer {
     }
 
     fn languages(&self) -> Vec<(String, String)> {
+        if !self.languages.is_empty() {
+            return self.languages.clone();
+        }
         LANGUAGES.iter().map(|(c, n)| ((*c).to_string(), (*n).to_string())).collect()
     }
 
@@ -399,7 +417,7 @@ mod tests {
         }
     }
 
-    /// Existing source builds and PDFCRAFT_MODELS overrides retain their complete RTEN pair.
+    /// Existing source builds and BRUCITEPDF_MODELS overrides retain their complete RTEN pair.
     #[test]
     fn model_discovery_keeps_legacy_only_installations() {
         let dir = tempfile::tempdir().unwrap();

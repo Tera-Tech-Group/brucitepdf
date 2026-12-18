@@ -961,7 +961,7 @@ impl OcrVerify {
 
     /// The web build is downloading the models: remember what was asked for and say so; it
     /// starts when they land ([`Self::poll_models`]). Before, the read ran at once and failed
-    /// with the desktop's "set PDFCRAFT_MODELS" message, which means nothing in a browser.
+    /// with the desktop's "set BRUCITEPDF_MODELS" message, which means nothing in a browser.
     #[cfg(target_arch = "wasm32")]
     fn wait_for_models(&mut self, what: AwaitingModels) {
         self.awaiting_models = Some(what);
@@ -1780,7 +1780,7 @@ mod tests {
     }
 
     /// The web build: a Run OCR asked for while the models download runs once they land, rather
-    /// than failing at once with the desktop's "set PDFCRAFT_MODELS" message.
+    /// than failing at once with the desktop's "set BRUCITEPDF_MODELS" message.
     #[test]
     fn a_run_that_waited_for_the_models_starts_when_they_land() {
         let (mut app, _) = app_review(vec![vec![word("one", Some(95.0))]]);

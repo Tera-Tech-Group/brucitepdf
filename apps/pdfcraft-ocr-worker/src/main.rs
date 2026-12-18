@@ -18,8 +18,12 @@
 fn main() {
     use wasm_bindgen::{JsCast, closure::Closure};
 
-    let Ok(scope) = js_sys::global().dyn_into::<web_sys::DedicatedWorkerGlobalScope>() else {
-        return;
+    let scope = match js_sys::global().dyn_into::<web_sys::DedicatedWorkerGlobalScope>() {
+        Ok(scope) => scope,
+        Err(_) => {
+            web_sys::console::error_1(&"brucitepdf-ocr-worker: the global scope is not a DedicatedWorkerGlobalScope".into());
+            return;
+        }
     };
     let reply_to = scope.clone();
     let mut ocr = None;
@@ -34,7 +38,7 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("pdfcraft-ocr-worker runs in a browser: trunk builds it with pdfcraft-web");
+    eprintln!("brucitepdf-ocr-worker runs in a browser: trunk builds it with pdfcraft-web");
 }
 
 #[cfg(target_arch = "wasm32")]

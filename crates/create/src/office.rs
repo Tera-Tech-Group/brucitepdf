@@ -59,7 +59,7 @@ pub fn office_to_pdf(name: &str, bytes: &[u8]) -> Result<Vec<u8>, CreateError> {
     native::convert_with(&program, name, bytes, TIMEOUT)
 }
 
-/// Where LibreOffice is installed, if it is: `PDFCRAFT_SOFFICE`, then the `PATH`, then the
+/// Where LibreOffice is installed, if it is: `BRUCITEPDF_SOFFICE`, then the `PATH`, then the
 /// usual install folders.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn libreoffice() -> Option<std::path::PathBuf> {
@@ -83,7 +83,7 @@ mod native {
 
     pub(super) fn libreoffice() -> Option<PathBuf> {
         let defaults = default_locations(&|key| std::env::var_os(key));
-        candidates(std::env::var_os("PDFCRAFT_SOFFICE"), std::env::var_os("PATH"), defaults).into_iter().find(|p| p.is_file())
+        candidates(std::env::var_os("BRUCITEPDF_SOFFICE"), std::env::var_os("PATH"), defaults).into_iter().find(|p| p.is_file())
     }
 
     /// Where to look, in order: the override, each `PATH` folder, then `defaults`.

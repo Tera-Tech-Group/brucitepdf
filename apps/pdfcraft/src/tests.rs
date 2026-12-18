@@ -20,6 +20,16 @@ pub(crate) fn install_runtime(ctx: &egui::Context) {
 }
 
 #[test]
+fn the_desktop_monitor_service_installs_once_on_the_root_context() {
+    use craft::window::policy::{Backend, decide_for};
+    use pdfcraft_ui_egui::i18n::Lang;
+    let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+    let frame = decide_for(craft::window::Prefix::new("BRUCITEPDF"), Backend::from_env(), Default::default());
+    super::install_runtime(&cc, frame.clone(), Lang::EN).expect("the desktop runtime installs before the first frame");
+    assert!(super::install_runtime(&cc, frame, Lang::EN).is_err(), "the same root cannot be initialized twice");
+}
+
+#[test]
 fn a_power_preference_without_an_explicit_renderer_retries_native_opengl_on_windows() {
     use eframe::wgpu::Backends;
     for power in [false, true] {
@@ -161,6 +171,46 @@ fn a_software_renderer_is_shown_to_the_user() {
         let notices = shown(app);
         assert!(notices.is_empty(), "{gpu:?}: {notices:?}");
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_failed_update_says_why_at_the_next_start() {
+    // Issue #5546: the Windows update helper failed, started the old copy again, and left its
+    // reason where craft-update's `take_failure` reads it (`self-update-error.txt` in the logs).
+    let root = std::env::temp_dir().join(format!("pdfcraft-update-failure-{}", std::process::id()));
+    let paths = craft_update::Paths::under(&root);
+    std::fs::create_dir_all(paths.logs()).unwrap();
+    std::fs::write(paths.logs().join("self-update-error.txt"), "couldn't replace pdfcraft.exe (Access is denied. (os error 5))").unwrap();
+    let mut app = super::PdfCraftApp::new();
+    super::notify_failed_update(&mut app, &paths);
+    let notice = app.toast.as_ref().map(|(m, _)| m.as_str()).unwrap_or_default();
+    assert!(notice.contains("didn't install") && notice.contains("Access is denied"), "{notice:?}");
+    // Said once: the start after that, like one after an update that worked, says nothing.
+    let mut app = super::PdfCraftApp::new();
+    super::notify_failed_update(&mut app, &paths);
+    assert!(app.toast.is_none(), "{:?}", app.toast);
+    // The file is outside PdfCraft's hands: a long one is cut, not shown whole. Its start and its
+    // end stay, and the end of a failed put-back says where the previous files are.
+    let long = format!(
+        "couldn't replace pdfcraft.exe ({}); couldn't put back pdfcraft.exe (Access is denied). The previous files are in C:\\PdfCraft\\update-recovery-1",
+        "é".repeat(100_000)
+    );
+    std::fs::write(paths.logs().join("self-update-error.txt"), long).unwrap();
+    let mut app = super::PdfCraftApp::new();
+    super::notify_failed_update(&mut app, &paths);
+    let notice = app.toast.as_ref().map(|(m, _)| m.as_str()).unwrap_or_default();
+    assert!(notice.chars().count() < 700, "{} chars", notice.chars().count());
+    assert!(notice.contains("couldn't replace pdfcraft.exe (éé") && notice.contains("é … é"), "{notice}");
+    assert!(notice.ends_with("The previous files are in C:\\PdfCraft\\update-recovery-1"), "{notice}");
+    // An earlier start-up notice stays in the toast, above the reason.
+    std::fs::write(paths.logs().join("self-update-error.txt"), "couldn't replace pdfcraft.exe (Access is denied. (os error 5))").unwrap();
+    let mut app = super::PdfCraftApp::new();
+    super::notify_software_renderer(&mut app, eframe::wgpu::DeviceType::Cpu);
+    super::notify_failed_update(&mut app, &paths);
+    let notice = app.toast.as_ref().map(|(m, _)| m.as_str()).unwrap_or_default();
+    assert!(notice.contains("without a graphics processor") && notice.contains("Access is denied"), "{notice:?}");
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -361,7 +411,7 @@ fn pipeline_creation_error_is_returned_and_device_remains_usable() {
     let instance = pollster::block_on(native.wgpu_options.wgpu_setup.new_instance());
     let options = wgpu::RequestAdapterOptions { power_preference: setup.power_preference, ..Default::default() };
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&options)) else {
-        assert!(std::env::var_os("PDFCRAFT_TEST_REQUIRE_GPU").is_none(), "a GPU adapter is required for this run");
+        assert!(std::env::var_os("BRUCITEPDF_TEST_REQUIRE_GPU").is_none(), "a GPU adapter is required for this run");
         eprintln!("skipping pipeline regression: no GPU adapter");
         return;
     };
@@ -593,4 +643,51 @@ fn start_up_and_the_panic_hook_never_use_eprintln() {
         "`eprintln!` panics on a broken standard error pipe; use `log::warn!` or `write_fmt` on `stderr()` and ignore the error:\n{}",
         offenders.join("\n")
     );
+}
+
+/// First launch reads `BRUCITEPDF_CONFIG_DIR` and moves only a PrintCraft folder. It does not
+/// read, rename, or delete `%APPDATA%\PdfCraft`, `%LOCALAPPDATA%\PdfCraft`, or portable `PdfCraftData`.
+#[test]
+fn first_launch_leaves_pdfcraft_folders_untouched() {
+    use craft::settings::paths::{self, Portable, Probe};
+    let root = std::env::temp_dir().join(format!("brucitepdf-first-launch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let appdata = root.join("AppData").join("Roaming");
+    let local = root.join("AppData").join("Local");
+    let portable = root.join("portable");
+    let pdfcraft_roaming = appdata.join("PdfCraft");
+    let pdfcraft_local = local.join("PdfCraft");
+    let pdfcraft_data = portable.join("PdfCraftData");
+    let printcraft = appdata.join("ancestor-PdfCraft").join("PrintCraft");
+    for dir in [&pdfcraft_roaming, &pdfcraft_local, &pdfcraft_data, &printcraft] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(pdfcraft_roaming.join("config.toml"), b"roaming").unwrap();
+    std::fs::write(pdfcraft_local.join("recovery.bin"), b"local").unwrap();
+    std::fs::write(pdfcraft_data.join("app.ron"), b"portable").unwrap();
+    std::fs::write(printcraft.join("app.ron"), b"printcraft").unwrap();
+
+    let spec = Portable { markers: &["portable.txt", "BrucitePDF.portable"], dir: "BrucitePDFData" };
+    let pdfcraft_env = pdfcraft_roaming.clone();
+    let resolved = paths::resolve_named(
+        "brucitepdf",
+        "BrucitePDF",
+        &spec,
+        &craft::settings::Location::Auto,
+        &Probe {
+            env: Box::new(move |name| (name == "PDFCRAFT_CONFIG_DIR").then(|| pdfcraft_env.clone().into())),
+            exe_dir: Some(portable.clone()),
+            platform_config_dir: Some(appdata.clone()),
+        },
+    );
+    assert_eq!(resolved.dir.as_deref(), Some(appdata.join("BrucitePDF").as_path()));
+    let fresh = root.join("moved-printcraft");
+    super::move_former_folder(&printcraft, &fresh);
+    assert_eq!(std::fs::read(fresh.join("app.ron")).unwrap(), b"printcraft");
+    assert!(!printcraft.exists());
+    assert_eq!(std::fs::read(pdfcraft_roaming.join("config.toml")).unwrap(), b"roaming");
+    assert_eq!(std::fs::read(pdfcraft_local.join("recovery.bin")).unwrap(), b"local");
+    assert_eq!(std::fs::read(pdfcraft_data.join("app.ron")).unwrap(), b"portable");
+    assert!(pdfcraft_roaming.is_dir() && pdfcraft_local.is_dir() && pdfcraft_data.is_dir());
+    let _ = std::fs::remove_dir_all(&root);
 }

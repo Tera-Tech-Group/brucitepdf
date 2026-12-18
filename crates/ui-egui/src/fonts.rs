@@ -51,7 +51,7 @@ fn own_face(platform: FontPolicyPlatform, name: &str, bytes: &'static [u8]) -> F
 
 /// The interface font stack for `lang`: Inter and JetBrains Mono first, then the craft-fonts faces
 /// (none without `CRAFT_FONTS_DIR`) and installed system fonts on demand, unless
-/// `PDFCRAFT_SYSTEM_FONTS=0`. Install it with [`UiFonts::install`] when the language changes.
+/// `BRUCITEPDF_SYSTEM_FONTS=0`. Install it with [`UiFonts::install`] when the language changes.
 pub fn ui_fonts(lang: Lang) -> UiFonts<'static> {
     let platform = current_platform();
     let proportional = FontRef::proportional();
@@ -59,7 +59,7 @@ pub fn ui_fonts(lang: Lang) -> UiFonts<'static> {
     let medium = FontRef::named(MEDIUM);
     let semibold = FontRef::named(SEMIBOLD);
     let codes: Vec<&str> = LANGUAGES.iter().map(|l| l.code).collect();
-    let system_fonts_off = std::env::var_os("PDFCRAFT_SYSTEM_FONTS").is_some_and(|v| v == "0");
+    let system_fonts_off = std::env::var_os("BRUCITEPDF_SYSTEM_FONTS").is_some_and(|v| v == "0");
     let mut emoji = Emoji::default();
     emoji.monochrome = noto_emoji();
     let fonts = UiFonts::new(&SCRIPTS)
