@@ -11,15 +11,15 @@ base=pdfcraft-0.0.1-nightly.1-linux-x86_64
 mkdir -p "$stage/bin" "$dst" "$work/extract"
 
 # A local argv/env recorder stands in for the compiled binaries. It never opens a UI.
-cat >"$stage/bin/pdfcraft" <<'RECORDER'
+cat >"$stage/bin/brucitepdf" <<'RECORDER'
 #!/bin/sh
 printf 'config=<%s>\n' "${PDFCRAFT_CONFIG_DIR:-}"
 for arg in "$@"; do
   printf '<%s>\n' "$arg"
 done
 RECORDER
-chmod 755 "$stage/bin/pdfcraft"
-cp "$stage/bin/pdfcraft" "$stage/bin/brucitepdf-cli"
+chmod 755 "$stage/bin/brucitepdf"
+cp "$stage/bin/brucitepdf" "$stage/bin/brucitepdf-cli"
 
 bash "$HERE/nightly-arch-tar.sh" "$stage" "$work/stage" "$dst" "$base"
 tar -xzf "$dst/$base.tar.gz" -C "$work/extract"
@@ -32,7 +32,7 @@ mv "$bin/pdfcraft" "$bin/pdfcraft-nightly"
 mv "$bin/brucitepdf-cli" "$bin/pdfcraft-nightly-cli"
 
 test ! -e "$stage/bin/.pdfcraft-nightly"
-cmp "$stage/bin/pdfcraft" "$bin/.pdfcraft-nightly/pdfcraft"
+cmp "$stage/bin/brucitepdf" "$bin/.pdfcraft-nightly/pdfcraft"
 cmp "$stage/bin/brucitepdf-cli" "$bin/pdfcraft-nightly-cli"
 export HOME="$work/home with space"
 unset XDG_DATA_HOME PDFCRAFT_CONFIG_DIR

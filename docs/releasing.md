@@ -65,11 +65,10 @@ updates the draft.
 | Web | `pdfcraft-web-<v>.zip` (a static site; see [`packaging/web/README.md`](../packaging/web/README.md)) | `ubuntu-24.04` |
 
 `package.ps1 -Arch x86` still builds a 32-bit Windows package; the release matrix does not.
-Linux riscv64, Flatpak, Arch Linux, and FreeBSD aarch64 are not in this workflow. Flatpak's
-bundle script still looks for `bin/pdfcraft` in the tarball, while `package.sh` ships
-`usr/bin/brucitepdf`. FreeBSD aarch64's standard library is published from Rust 1.98, and this
-workspace is Rust 1.95. riscv64 and Arch packaging lived in the shared action's cross rootfs and
-makepkg steps.
+Linux riscv64, Flatpak, Arch Linux, and FreeBSD aarch64 are not in this workflow. The Flatpak
+bundle reads the tarball's `usr/bin/brucitepdf` tree, and this release job does not build one.
+FreeBSD aarch64's standard library is published from Rust 1.98, and this workspace is Rust 1.95.
+riscv64 and Arch packaging lived in the shared action's cross rootfs and makepkg steps.
 
 The ARM64 Windows package is built on `windows-11-arm`. `.github/workflows/windows-arm64.yml`
 builds the same unsigned package on that runner, checks the MSI and portable zip, installs the

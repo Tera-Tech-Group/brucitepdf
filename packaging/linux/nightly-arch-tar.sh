@@ -12,7 +12,7 @@ stage="$work/$basename"
 mkdir -p "$work"
 cp -R "$source_tree" "$stage"
 mkdir "$stage/bin/.pdfcraft-nightly"
-mv "$stage/bin/pdfcraft" "$stage/bin/.pdfcraft-nightly/pdfcraft"
+mv "$stage/bin/brucitepdf" "$stage/bin/.pdfcraft-nightly/pdfcraft"
 cp "$here/nightly-arch-launch.sh" "$stage/bin/pdfcraft"
 chmod 755 "$stage/bin/pdfcraft"
 # Keep OCR models under share/pdfcraft-nightly so the Arch nightly package can install
