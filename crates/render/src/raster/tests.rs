@@ -11090,7 +11090,7 @@ fn non_embedded_chinese_and_korean_cid_fonts_draw_with_an_installed_face() {
             ..FallbackFontQuery::default()
         });
         if super::system_fallback(&query).is_none() {
-            eprintln!("no installed face for {base_font} (or PDFCRAFT_SYSTEM_FONTS=0): skipped");
+            eprintln!("no installed face for {base_font} (or BRUCITEPDF_SYSTEM_FONTS=0): skipped");
             continue;
         }
         let content = format!("BT /F1 40 Tf 5 15 Td <{code}> Tj ET");
@@ -11148,7 +11148,7 @@ fn print_preview_excludes_installed_fonts_without_poisoning_viewer_cache() {
         ..Default::default()
     });
     if super::system_fallback(&query).is_none() {
-        eprintln!("no installed GB1 face (or PDFCRAFT_SYSTEM_FONTS=0): skipped");
+        eprintln!("no installed GB1 face (or BRUCITEPDF_SYSTEM_FONTS=0): skipped");
         return;
     }
     let content = "BT /F1 40 Tf 5 15 Td <D6D0CEC4> Tj ET";

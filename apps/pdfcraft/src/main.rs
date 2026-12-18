@@ -13,16 +13,16 @@
 //!  --page-gaps on|off  --default-page-gaps on|off  --recent-files 0..50
 //!  --combine-view grid|list  --combine-zoom 60..200`
 //! `--combine files…` adds the files to the Combine files tab (File Explorer's "Combine files in
-//! PdfCraft", #585), of the PdfCraft already running when there is one.
+//! BrucitePDF", #585), of the BrucitePDF already running when there is one.
 //!
 //! `--new-window` opens a window of its own. Without it, on Windows, a launch that only names files
-//! hands them to the PdfCraft already running, where they open as tabs (`single_instance`).
+//! hands them to the BrucitePDF already running, where they open as tabs (`single_instance`).
 //!
 //! `--control <PORT>` enables the UI control channel (off by default): the app listens on
 //! 127.0.0.1:<PORT> (`0` picks a free one) and asks for the token `--control-token <TOKEN>` or
-//! `--control-token-file <FILE>` gives (or `PDFCRAFT_CONTROL_PORT`, `PDFCRAFT_CONTROL_TOKEN`,
-//! `PDFCRAFT_CONTROL_TOKEN_FILE`). The app doesn't start if it can't listen; once it listens it
-//! prints `pdfcraft: control server listening on 127.0.0.1:<PORT>` to standard error.
+//! `--control-token-file <FILE>` gives (or `BRUCITEPDF_CONTROL_PORT`, `BRUCITEPDF_CONTROL_TOKEN`,
+//! `BRUCITEPDF_CONTROL_TOKEN_FILE`). The app doesn't start if it can't listen; once it listens it
+//! prints `brucitepdf: control server listening on 127.0.0.1:<PORT>` to standard error.
 //! Agents then drive it with `pdfcraft-cli ui …`.
 //!
 // PLAN: apps/pdfcraft/Cargo.toml needs `craft = { workspace = true, features = ["automation", "window", "platform", "settings", "host", "ui"] }`; the manifest is not in this set's Files table.
@@ -190,7 +190,7 @@ fn print_and_exit(text: &str) -> eframe::Result {
 
 // PLAN: assumed pdfcraft_ui_egui::settings::{resolution() -> &'static craft::settings::Resolved (the portable_dir() resolution), open() -> Store, dictionary_dir() -> Option<PathBuf>} (pdf-shell-w9).
 /// The preferences folder (`app.ron`, docs/development.md), as the settings resolution chose it:
-/// `PdfCraftData` beside the executable in portable mode (#157), else the platform's folder.
+/// `BrucitePDFData` beside the executable in portable mode (#157), else the platform's folder.
 fn settings_dir() -> Option<std::path::PathBuf> {
     pdfcraft_ui_egui::settings::resolution().dir.clone()
 }
@@ -240,34 +240,39 @@ fn portable() -> bool {
     pdfcraft_ui_egui::settings::resolution().rule == craft::settings::Rule::Portable
 }
 
-/// Move the settings and crash-recovery folders of the app's former name, PrintCraft, to the new
-/// name once, so an upgrade keeps recent files, preferences and unsaved work. Best effort: a
-/// folder is left alone when the new one already exists or the move fails. A portable copy leaves
-/// the per-user folders alone.
+/// Move the eframe state and Windows recovery folder of the app's former name, PrintCraft, into
+/// BrucitePDF's folders once. Best effort: a folder is left alone when the new one already exists
+/// or the move fails. A portable copy leaves the per-user folders alone. An installed PdfCraft
+/// is not read, moved, or renamed.
 fn migrate_legacy_folders() {
     if is_nightly() || portable() {
         return;
     }
-    let mut moves = vec![(eframe::storage_dir("PrintCraft"), eframe::storage_dir("PdfCraft"))];
-    // Recovery lives in the settings folder except on Windows, where it is under %LOCALAPPDATA%.
-    if cfg!(windows) {
-        let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
-        moves.push((local.as_ref().map(|d| d.join("PrintCraft")), local.map(|d| d.join("PdfCraft"))));
+    if let (Some(old), Some(new)) = (eframe::storage_dir("PrintCraft"), eframe::storage_dir("BrucitePDF")) {
+        move_former_folder(&old, &new);
     }
-    for (old, new) in moves {
-        let (Some(old), Some(new)) = (old, new) else { continue };
-        if !old.is_dir() || new.exists() {
-            continue;
-        }
-        if let Some(parent) = new.parent()
-            && let Err(error) = std::fs::create_dir_all(parent)
-        {
-            log::warn!("could not create {}: {error}", parent.display());
-        }
-        match std::fs::rename(&old, &new) {
-            Ok(()) => log::info!("moved {} to {}", old.display(), new.display()),
-            Err(e) => log::warn!("moving {} to {}: {e}", old.display(), new.display()),
-        }
+    // Recovery lives in the settings folder except on Windows, where it is under %LOCALAPPDATA%.
+    if cfg!(windows)
+        && let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(std::path::PathBuf::from)
+    {
+        move_former_folder(&local.join("PrintCraft"), &local.join("BrucitePDF"));
+    }
+}
+
+/// Move `old` to `new` when `old` is a directory and `new` is absent. A PdfCraft folder is never
+/// passed here: this only renames the former PrintCraft name.
+fn move_former_folder(old: &std::path::Path, new: &std::path::Path) {
+    if !old.is_dir() || new.exists() {
+        return;
+    }
+    if let Some(parent) = new.parent()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        log::warn!("could not create {}: {error}", parent.display());
+    }
+    match std::fs::rename(old, new) {
+        Ok(()) => log::info!("moved {} to {}", old.display(), new.display()),
+        Err(e) => log::warn!("moving {} to {}: {e}", old.display(), new.display()),
     }
 }
 
@@ -330,7 +335,7 @@ fn main() -> eframe::Result {
         std::process::exit(i32::from(result.is_err()));
     }
     // First, so the panic hook and every start-up warning are recorded.
-    let logger = craft::platform::logs::install(craft::platform::logs::LogNames::new("brucitepdf"));
+    let logger = install_logger();
     if let Some(value) = pdfcraft_platform::crypto_env::dropped() {
         let name = pdfcraft_platform::crypto_env::IA32CAP;
         log::warn!("{name} was set to {value}; BrucitePDF started again without it (aws-lc stops on a CPU feature the processor lacks)");
@@ -432,7 +437,7 @@ fn main() -> eframe::Result {
         log::warn!("the previous PdfCraft Nightly ended without finishing its session record");
     }
     // Who draws the window frame: the platform and Preferences ▸ Use system title bar decide,
-    // unless `PDFCRAFT_TITLEBAR` overrides them. The store is read here and opened again by the
+    // unless `BRUCITEPDF_TITLEBAR` overrides them. The store is read here and opened again by the
     // app (each window attempt opens its own: the OpenGL retry runs the creator again).
     // The interface language is read the same way, for the fonts the runtime installs with.
     startup_stage(startup_time, "reading startup preferences");
@@ -445,7 +450,7 @@ fn main() -> eframe::Result {
         (title_bar, saved.behavior.language.clone())
     };
     let lang = startup_lang(saved_lang.as_deref(), &options);
-    let choice = renderer_choice(std::env::var("PDFCRAFT_RENDERER").ok().as_deref());
+    let choice = renderer_choice(std::env::var("BRUCITEPDF_RENDERER").ok().as_deref());
     let first = if choice == RendererChoice::Gl { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
     let windows_build = compatibility_frame::windows_build();
     let frame_for = |renderer| compatibility_frame::frame_for(windows_build, renderer, title_bar, craft::window::policy::Backend::from_env());
@@ -488,7 +493,7 @@ fn main() -> eframe::Result {
         Err(e @ eframe::Error::Wgpu(_)) if retry_with_gl(choice, started.get()) => {
             // Old or unusual GPUs and drivers (#461, #435, #392) can't give wgpu a device; OpenGL
             // usually still works there, so that's better than quitting.
-            log::error!("the GPU renderer (wgpu) didn't start: {e}. Starting with OpenGL instead; set PDFCRAFT_RENDERER=gl to skip wgpu.");
+            log::error!("the GPU renderer (wgpu) didn't start: {e}. Starting with OpenGL instead; set BRUCITEPDF_RENDERER=gl to skip wgpu.");
             (launch.frame, launch.requires_native_frame) = frame_for(eframe::Renderer::Glow);
             startup_stage(startup_time, "retrying with OpenGL");
             eframe::run_native(
@@ -509,11 +514,32 @@ fn main() -> eframe::Result {
     final_result
 }
 
+/// The log file is `brucitepdf.log`. `LogNames` would also filter with `warn,brucitepdf*=info`,
+/// which drops this app's info records: the crates and [`startup_stage`] still use the `pdfcraft`
+/// module path. A Start-menu launch sets no `RUST_LOG`, so the default filter keeps `pdfcraft*=info`
+/// and the file name stays `brucitepdf.log`.
+fn install_logger() -> Option<&'static craft::platform::logs::AppLogger> {
+    use craft::platform::logs::{AppLogger, Filter, LogNames};
+    use std::sync::OnceLock;
+    static LOGGER: OnceLock<AppLogger> = OnceLock::new();
+    let names = LogNames::new("brucitepdf");
+    let spec = match std::env::var("RUST_LOG") {
+        Ok(value) if !value.trim().is_empty() => value,
+        _ => "warn,pdfcraft*=info".to_owned(),
+    };
+    let filter = Filter::parse(&spec);
+    let max = filter.max();
+    let logger = LOGGER.get_or_init(|| AppLogger::new(names, filter, true));
+    log::set_logger(logger).ok()?;
+    log::set_max_level(max);
+    Some(logger)
+}
+
 fn startup_stage(start: std::time::Instant, stage: &str) {
     log::info!(target: "pdfcraft::startup", "+{} ms: {stage}", start.elapsed().as_millis());
 }
 
-/// Which renderer to start with, from `PDFCRAFT_RENDERER`.
+/// Which renderer to start with, from `BRUCITEPDF_RENDERER`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RendererChoice {
     /// wgpu, then OpenGL if wgpu can't start (unset, or anything unrecognised).
@@ -533,11 +559,11 @@ fn renderer_choice(value: Option<&str>) -> RendererChoice {
 }
 
 /// The control server's port and token from `--control <PORT>`, `--control-token`,
-/// `--control-token-file` and their `PDFCRAFT_CONTROL_*` variables; `None` leaves the server off.
+/// `--control-token-file` and their `BRUCITEPDF_CONTROL_*` variables; `None` leaves the server off.
 /// A port needs a token or a token file, so the token is never printed (AGENTS.md §3).
 fn control_options(port: Option<String>, token: Option<String>, token_file: Option<String>) -> Result<Option<(u16, String)>, String> {
     use craft::automation::args::{ControlOptions, EnvNames, FlagNames, OptionsError, Source, Sources, control_port};
-    let names = EnvNames::for_app("PDFCRAFT");
+    let names = EnvNames::for_app("BRUCITEPDF");
     let flags = FlagNames::default();
     let port = match port {
         Some(value) => Some(control_port(&value).map_err(|_| OptionsError::NotAPort { value, shown: format!("{} <PORT>", flags.port) }.to_string())?),
@@ -563,7 +589,7 @@ fn control_options(port: Option<String>, token: Option<String>, token_file: Opti
         ));
     }
     let token = options.server_token().map_err(|e| e.to_string())?;
-    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("pdfcraft: {}\n", options.token_notice(&token)));
+    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("brucitepdf: {}\n", options.token_notice(&token)));
     Ok(Some((port, token)))
 }
 
@@ -613,7 +639,7 @@ fn native_options(integrated: bool, renderer: eframe::Renderer) -> eframe::Nativ
     let persistence_path = settings_dir().map(|d| d.join("app.ron"));
     // Set explicitly, so the renderer never depends on which one eframe defaults to.
     let mut native = eframe::NativeOptions { viewport, persistence_path, renderer, ..Default::default() };
-    // PdfCraft installs its own last-resort system face (`PDFCRAFT_SYSTEM_FONTS`); eframe's
+    // PdfCraft installs its own last-resort system face (`BRUCITEPDF_SYSTEM_FONTS`); eframe's
     // provider would read every installed face, including proprietary ones, into every UI pass.
     native.system_font_fallback = false;
     if renderer == eframe::Renderer::Wgpu {
@@ -821,7 +847,7 @@ fn app_creator<'a>(
                 craft::automation::server::listen(*port, token.clone(), host).map_err(|e| format!("--control {port}: {e}"))?;
             launched_control = Some(listening.addr.port());
             // The bound address, so a caller of `--control 0` learns the port the system picked (#9158).
-            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("pdfcraft: control server listening on {}\n", listening.addr));
+            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("brucitepdf: control server listening on {}\n", listening.addr));
             app.attach_control(craft::automation::ControlChannel::new(requests), Some(listening));
         }
         // A nightly lets no agents into the window, nor does a run without a settings folder.
@@ -903,7 +929,7 @@ fn app_creator<'a>(
 
 /// Tell the user when wgpu draws on the processor (WARP on Windows, llvmpipe on Linux) rather than
 /// a GPU, which makes everything slower. egui-wgpu only logs it, so the reporter of #519 had to find
-/// it in pdfcraft.log. The OpenGL fallback isn't covered: glow only reports its renderer through
+/// it in brucitepdf.log. The OpenGL fallback isn't covered: glow only reports its renderer through
 /// `unsafe` calls.
 fn notify_software_renderer(app: &mut PdfCraftApp, device_type: eframe::wgpu::DeviceType) {
     if device_type == eframe::wgpu::DeviceType::Cpu {
@@ -989,7 +1015,7 @@ fn configure_gpu(native: &mut eframe::NativeOptions) {
         descriptor
     });
     let power_chosen = std::env::var_os("WGPU_POWER_PREF").is_some();
-    let explicit_renderer = renderer_choice(std::env::var("PDFCRAFT_RENDERER").ok().as_deref()) == RendererChoice::Wgpu;
+    let explicit_renderer = renderer_choice(std::env::var("BRUCITEPDF_RENDERER").ok().as_deref()) == RendererChoice::Wgpu;
     if !power_chosen {
         setup.power_preference = eframe::wgpu::PowerPreference::LowPower;
         let displays = display_gpus();
@@ -1055,7 +1081,7 @@ fn automatic_windows_backends(windows: bool, explicit_backend: bool, power_chose
 /// Bridge, and there that backend fails in `Surface::configure` a few seconds after the window
 /// opens: too late for the start-up retry with OpenGL, so the app closed (#519, #4134, #5553).
 /// eframe's own OpenGL renderer works on the same GPUs, so wgpu declines and that retry takes over.
-/// An explicit `PDFCRAFT_RENDERER=wgpu` or `WGPU_BACKEND` selection (`backend_chosen`) is kept.
+/// An explicit `BRUCITEPDF_RENDERER=wgpu` or `WGPU_BACKEND` selection (`backend_chosen`) is kept.
 fn wgpu_draws_with(backend: eframe::wgpu::Backend, windows: bool, backend_chosen: bool) -> bool {
     !(windows && backend == eframe::wgpu::Backend::Gl && !backend_chosen)
 }

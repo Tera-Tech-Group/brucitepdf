@@ -767,7 +767,7 @@ trailer << /Root 1 0 R >>
         .render(pdfcraft_render::RenderRequest { page: 0, scale: 1.0, ..Default::default() });
     assert!(probe.error.is_none(), "{:?}", probe.error);
     if inked(&probe.rgba) < 300 {
-        eprintln!("no installed Traditional Chinese face (or PDFCRAFT_SYSTEM_FONTS=0): skipped");
+        eprintln!("no installed Traditional Chinese face (or BRUCITEPDF_SYSTEM_FONTS=0): skipped");
         return;
     }
     assert!(inked(&viewer.rgba) > 300, "the viewer's pool draws it with the installed face ({} dark pixels)", inked(&viewer.rgba));

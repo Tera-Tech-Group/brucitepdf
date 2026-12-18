@@ -54,7 +54,7 @@ pub const MAX_PIXELS: u32 = 64_000_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum OcrError {
-    #[error("the text recognition models are not installed (reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them)")]
+    #[error("the text recognition models are not installed (reinstall BrucitePDF, or set BRUCITEPDF_MODELS to the folder that holds them)")]
     NoModels,
     #[error("loading {0}: {1}")]
     Load(String, String),
@@ -812,19 +812,25 @@ mod tests {
         assert_eq!(w.up, [-10.0, 0.0]);
     }
 
+    fn is_pdfcraft_model_dir(path: &std::path::Path) -> bool {
+        let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        parts.windows(2).any(|pair| pair[0] == "share" && pair[1] == "pdfcraft")
+            || parts.iter().any(|part| part == "PdfCraft" || part == "PdfCraftData")
+    }
+
     /// #103: every release package's layout puts the models where the installed app looks.
     /// Mirrors packaging/{windows/package.ps1,macos/package.sh,linux/package.sh,freebsd/package.sh}.
     #[test]
     fn finds_the_models_in_every_release_package_layout() {
         let base = std::env::temp_dir().join(format!("pdfcraft-ocr-layouts-{}", std::process::id()));
         let layouts = [
-            ("windows", "PdfCraft", "PdfCraft/models"),
-            ("macos", "PdfCraft.app/Contents/MacOS", "PdfCraft.app/Contents/Resources/models"),
-            ("linux-deb-rpm", "usr/bin", "usr/share/pdfcraft/models"),
-            ("linux-tar", "pdfcraft-1.0.0-linux-x86_64/bin", "pdfcraft-1.0.0-linux-x86_64/share/pdfcraft/models"),
-            ("appimage", "PdfCraft.AppDir/usr/bin", "PdfCraft.AppDir/usr/share/pdfcraft/models"),
-            ("flatpak", "app/bin", "app/share/pdfcraft/models"),
-            ("freebsd", "usr/local/bin", "usr/local/share/pdfcraft/models"),
+            ("windows", "BrucitePDF", "BrucitePDF/models"),
+            ("macos", "BrucitePDF.app/Contents/MacOS", "BrucitePDF.app/Contents/Resources/models"),
+            ("linux-deb-rpm", "usr/bin", "usr/share/brucitepdf/models"),
+            ("linux-tar", "brucitepdf-1.0.0-linux-x86_64/bin", "brucitepdf-1.0.0-linux-x86_64/share/brucitepdf/models"),
+            ("appimage", "BrucitePDF.AppDir/usr/bin", "BrucitePDF.AppDir/usr/share/brucitepdf/models"),
+            ("flatpak", "app/bin", "app/share/brucitepdf/models"),
+            ("freebsd", "usr/local/bin", "usr/local/share/brucitepdf/models"),
         ];
         for (name, exe_dir, models_dir) in layouts {
             let root = base.join(name);
@@ -836,9 +842,17 @@ mod tests {
             for file in [DETECTION_MODEL, RECOGNITION_MODEL] {
                 std::fs::write(models_dir.join(file), b"model").unwrap();
             }
+            assert!(
+                Models::dirs_beside_exe(&exe_dir).iter().all(|dir| !is_pdfcraft_model_dir(dir)),
+                "{name}: OCR must not search a PdfCraft models folder"
+            );
             let models = found().unwrap_or_else(|| panic!("{name}: models in {} not found", models_dir.display()));
             assert_eq!(models.detection.canonicalize().unwrap(), models_dir.join(DETECTION_MODEL).canonicalize().unwrap(), "{name}");
         }
+        assert!(
+            crate::addons::default_roots().iter().all(|dir| !is_pdfcraft_model_dir(dir)),
+            "OCR add-on discovery must not search a PdfCraft models folder"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -855,7 +869,7 @@ mod tests {
     #[test]
     fn missing_models_message_is_for_end_users() {
         let message = OcrError::NoModels.to_string();
-        assert!(!message.contains("cargo") && message.contains("PDFCRAFT_MODELS"), "{message}");
+        assert!(!message.contains("cargo") && message.contains("BRUCITEPDF_MODELS"), "{message}");
     }
 
     /// End to end on rendered text, when the models are installed (`cargo xtask models`).

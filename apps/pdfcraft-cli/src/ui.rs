@@ -16,7 +16,7 @@ pub(crate) fn ui(args: &[String]) -> Result<(), CliError> {
     validate_options("ui", args, UI_OPTIONS)?;
     let port = flag(args, "--control").ok_or("ui: missing --control PORT (start the app with `pdfcraft --control PORT`)")?;
     let port = control_port(port).map_err(|e| format!("ui: --control {port}: {e}"))?;
-    let env = EnvNames::for_app("PDFCRAFT");
+    let env = EnvNames::for_app("BRUCITEPDF");
     let env_token = std::env::var(&env.token).ok().filter(|v| !v.trim().is_empty());
     let env_file = std::env::var_os(&env.token_file).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
     // A flag wins over its variable, as for the app's own options.

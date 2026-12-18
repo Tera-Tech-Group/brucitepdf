@@ -47,16 +47,16 @@ fn startup_breadcrumbs_reach_the_portable_log_before_quit() {
     let mut app = Running(
         Command::new(exe)
             .args(["--new-window", "--control", "0"])
-            .env("PDFCRAFT_CONTROL_TOKEN", &token)
+            .env("BRUCITEPDF_CONTROL_TOKEN", &token)
+            .env("PDFCRAFT_CONFIG_DIR", &root)
             .env("HOME", &root)
             .env("XDG_RUNTIME_DIR", &root)
             .env("XDG_CONFIG_HOME", &root)
             .env("XDG_DATA_HOME", &root)
             .env_remove("WAYLAND_DISPLAY")
-            .env_remove("PDFCRAFT_CONFIG_DIR")
             .env("DISPLAY", format!(":{}", number.trim()))
-            .env("PDFCRAFT_RENDERER", "gl")
-            .env("RUST_LOG", "info")
+            .env("BRUCITEPDF_RENDERER", "gl")
+            .env_remove("RUST_LOG")
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             .stderr(Stdio::piped())
             .spawn()
@@ -65,16 +65,19 @@ fn startup_breadcrumbs_reach_the_portable_log_before_quit() {
     // The address the app prints once it listens; the rest of standard error is drained so the app
     // never blocks on a full pipe.
     let (addresses, address) = std::sync::mpsc::channel::<SocketAddr>();
+    let (lines_tx, lines_rx) = std::sync::mpsc::channel::<String>();
     let stderr = app.0.stderr.take().unwrap();
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if let Some(addr) = line.strip_prefix("pdfcraft: control server listening on ").and_then(|a| a.parse().ok()) {
+            if let Some(addr) = line.strip_prefix("brucitepdf: control server listening on ").and_then(|a| a.parse().ok()) {
                 let _ = addresses.send(addr);
             }
+            let _ = lines_tx.send(line);
         }
     });
+    let stderr_so_far = || lines_rx.try_iter().collect::<Vec<_>>().join("\n");
     let deadline = Instant::now() + Duration::from_secs(60);
-    let log = root.join("PdfCraftData/logs/pdfcraft.log");
+    let log = root.join("BrucitePDFData/logs/brucitepdf.log");
     let mut listening = None;
     let mut socket = loop {
         listening = listening.or_else(|| address.try_recv().ok());
@@ -85,7 +88,7 @@ fn startup_breadcrumbs_reach_the_portable_log_before_quit() {
         {
             break socket;
         }
-        assert!(app.0.try_wait().unwrap().is_none(), "PdfCraft exited during startup");
+        assert!(app.0.try_wait().unwrap().is_none(), "BrucitePDF exited during startup\n{}", stderr_so_far());
         assert!(Instant::now() < deadline, "listening on {listening:?}; startup log: {:?}", std::fs::read_to_string(&log));
         std::thread::sleep(Duration::from_millis(100));
     };
@@ -113,7 +116,7 @@ fn startup_breadcrumbs_reach_the_portable_log_before_quit() {
         assert_eq!(serde_json::from_str::<serde_json::Value>(&reply).unwrap()["ok"], true);
     }
     while app.0.try_wait().unwrap().is_none() {
-        assert!(Instant::now() < deadline, "PdfCraft did not quit");
+        assert!(Instant::now() < deadline, "BrucitePDF did not quit");
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(app.0.wait().unwrap().success());

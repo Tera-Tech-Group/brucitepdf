@@ -73,6 +73,7 @@ fn main() {
         .set_manifest(windows_manifest::WINDOWS_MANIFEST)
         .set("ProductName", if nightly { "BrucitePDF Nightly" } else { "BrucitePDF" })
         .set("FileDescription", if nightly { "BrucitePDF Nightly PDF editor" } else { "BrucitePDF PDF editor" })
+        .set("CompanyName", "Norite")
         .set("LegalCopyright", "Copyright (c) Norite. Based on PdfCraft (MIT OR Apache-2.0).")
         .set("OriginalFilename", "brucitepdf.exe")
         .set("InternalName", "brucitepdf");

@@ -24,7 +24,7 @@ fn the_desktop_monitor_service_installs_once_on_the_root_context() {
     use craft::window::policy::{Backend, decide_for};
     use pdfcraft_ui_egui::i18n::Lang;
     let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
-    let frame = decide_for(craft::window::Prefix::new("PDFCRAFT"), Backend::from_env(), Default::default());
+    let frame = decide_for(craft::window::Prefix::new("BRUCITEPDF"), Backend::from_env(), Default::default());
     super::install_runtime(&cc, frame.clone(), Lang::EN).expect("the desktop runtime installs before the first frame");
     assert!(super::install_runtime(&cc, frame, Lang::EN).is_err(), "the same root cannot be initialized twice");
 }
@@ -411,7 +411,7 @@ fn pipeline_creation_error_is_returned_and_device_remains_usable() {
     let instance = pollster::block_on(native.wgpu_options.wgpu_setup.new_instance());
     let options = wgpu::RequestAdapterOptions { power_preference: setup.power_preference, ..Default::default() };
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&options)) else {
-        assert!(std::env::var_os("PDFCRAFT_TEST_REQUIRE_GPU").is_none(), "a GPU adapter is required for this run");
+        assert!(std::env::var_os("BRUCITEPDF_TEST_REQUIRE_GPU").is_none(), "a GPU adapter is required for this run");
         eprintln!("skipping pipeline regression: no GPU adapter");
         return;
     };
@@ -643,4 +643,51 @@ fn start_up_and_the_panic_hook_never_use_eprintln() {
         "`eprintln!` panics on a broken standard error pipe; use `log::warn!` or `write_fmt` on `stderr()` and ignore the error:\n{}",
         offenders.join("\n")
     );
+}
+
+/// First launch reads `BRUCITEPDF_CONFIG_DIR` and moves only a PrintCraft folder. It does not
+/// read, rename, or delete `%APPDATA%\PdfCraft`, `%LOCALAPPDATA%\PdfCraft`, or portable `PdfCraftData`.
+#[test]
+fn first_launch_leaves_pdfcraft_folders_untouched() {
+    use craft::settings::paths::{self, Portable, Probe};
+    let root = std::env::temp_dir().join(format!("brucitepdf-first-launch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let appdata = root.join("AppData").join("Roaming");
+    let local = root.join("AppData").join("Local");
+    let portable = root.join("portable");
+    let pdfcraft_roaming = appdata.join("PdfCraft");
+    let pdfcraft_local = local.join("PdfCraft");
+    let pdfcraft_data = portable.join("PdfCraftData");
+    let printcraft = appdata.join("ancestor-PdfCraft").join("PrintCraft");
+    for dir in [&pdfcraft_roaming, &pdfcraft_local, &pdfcraft_data, &printcraft] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(pdfcraft_roaming.join("config.toml"), b"roaming").unwrap();
+    std::fs::write(pdfcraft_local.join("recovery.bin"), b"local").unwrap();
+    std::fs::write(pdfcraft_data.join("app.ron"), b"portable").unwrap();
+    std::fs::write(printcraft.join("app.ron"), b"printcraft").unwrap();
+
+    let spec = Portable { markers: &["portable.txt", "BrucitePDF.portable"], dir: "BrucitePDFData" };
+    let pdfcraft_env = pdfcraft_roaming.clone();
+    let resolved = paths::resolve_named(
+        "brucitepdf",
+        "BrucitePDF",
+        &spec,
+        &craft::settings::Location::Auto,
+        &Probe {
+            env: Box::new(move |name| (name == "PDFCRAFT_CONFIG_DIR").then(|| pdfcraft_env.clone().into())),
+            exe_dir: Some(portable.clone()),
+            platform_config_dir: Some(appdata.clone()),
+        },
+    );
+    assert_eq!(resolved.dir.as_deref(), Some(appdata.join("BrucitePDF").as_path()));
+    let fresh = root.join("moved-printcraft");
+    super::move_former_folder(&printcraft, &fresh);
+    assert_eq!(std::fs::read(fresh.join("app.ron")).unwrap(), b"printcraft");
+    assert!(!printcraft.exists());
+    assert_eq!(std::fs::read(pdfcraft_roaming.join("config.toml")).unwrap(), b"roaming");
+    assert_eq!(std::fs::read(pdfcraft_local.join("recovery.bin")).unwrap(), b"local");
+    assert_eq!(std::fs::read(pdfcraft_data.join("app.ron")).unwrap(), b"portable");
+    assert!(pdfcraft_roaming.is_dir() && pdfcraft_local.is_dir() && pdfcraft_data.is_dir());
+    let _ = std::fs::remove_dir_all(&root);
 }

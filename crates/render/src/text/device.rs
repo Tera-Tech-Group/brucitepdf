@@ -543,11 +543,11 @@ pub(super) fn ligature_letters(text: String) -> String {
     out
 }
 
-/// Whether `PDFCRAFT_TEXT_DEBUG` is set. `draw_glyph` runs once per glyph and `getenv` scans the
+/// Whether `BRUCITEPDF_TEXT_DEBUG` is set. `draw_glyph` runs once per glyph and `getenv` scans the
 /// whole environment under a lock, so read it once.
 fn text_debug() -> bool {
     static DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DEBUG.get_or_init(|| std::env::var_os("PDFCRAFT_TEXT_DEBUG").is_some())
+    *DEBUG.get_or_init(|| std::env::var_os("BRUCITEPDF_TEXT_DEBUG").is_some())
 }
 
 impl<'a> Device<'a> for TextDevice {

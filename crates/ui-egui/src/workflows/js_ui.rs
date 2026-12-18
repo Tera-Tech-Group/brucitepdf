@@ -659,7 +659,7 @@ mod doc_error_notice_tests {
     use super::*;
 
     /// The off texts are drawn by the app's own faces. Opening the console with JavaScript off
-    /// crashed when no installed face had its arrow (`PDFCRAFT_SYSTEM_FONTS=0`, or a system
+    /// crashed when no installed face had its arrow (`BRUCITEPDF_SYSTEM_FONTS=0`, or a system
     /// without one): egui 0.37 panics on a missing glyph. Checked against the bundled faces
     /// only, so an installed face that happens to have the character can't hide it (#5880).
     #[test]

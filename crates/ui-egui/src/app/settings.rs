@@ -371,15 +371,9 @@ fn legacy_folders(resolved: &craft::settings::Resolved) -> Vec<PathBuf> {
         return resolved.dir.iter().cloned().collect();
     }
     let mut folders: Vec<_> = resolved.dir.iter().cloned().collect();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-        folders.extend(config.map(|c| c.join("pdfcraft")));
-    }
-    folders.extend(eframe::storage_dir("PdfCraft"));
+    // PrintCraft is the one-time former name whose `app.ron` may still be imported.
+    // A PdfCraft profile (`%APPDATA%\PdfCraft`, `~/.config/pdfcraft`, and the `pdfcraft`
+    // key) is a different product and is not read. Those files are left where they are.
     folders.extend(eframe::storage_dir("PrintCraft"));
     folders
 }
@@ -402,35 +396,83 @@ fn legacy_search_respects_the_selected_profile() {
     use craft::settings::{Resolved, Rule};
     let profile = PathBuf::from("BrucitePDFData");
     let resolve = |rule, dir| legacy_folders(&Resolved { dir, rule, warning: None });
-    for rule in [Rule::Portable, Rule::Override, Rule::EnvVar("PDFCRAFT_CONFIG_DIR".into())] {
+    for rule in [Rule::Portable, Rule::Override, Rule::EnvVar("BRUCITEPDF_CONFIG_DIR".into())] {
         assert_eq!(resolve(rule, Some(profile.clone())), vec![profile.clone()]);
     }
-    assert!(resolve(Rule::Isolated("PDFCRAFT_CONFIG_DIR".into()), None).is_empty());
-    assert_eq!(resolve(Rule::Platform, Some(profile.clone())).first(), Some(&profile));
+    assert!(resolve(Rule::Isolated("BRUCITEPDF_CONFIG_DIR".into()), None).is_empty());
+    let platform = resolve(Rule::Platform, Some(profile.clone()));
+    assert_eq!(platform.first(), Some(&profile));
+    assert!(platform.iter().all(|path| !is_pdfcraft_profile_dir(path)), "a PdfCraft profile is not a first-launch import source: {platform:?}");
 }
 
-/// The `app.ron` of each folder, a PdfCraft entry then a PrintCraft entry, in folder order.
+/// A folder this app may import is not a PdfCraft profile. An ancestor named `PdfCraft`
+/// (a checkout or home directory) does not make the folder one.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn is_pdfcraft_profile_dir(path: &std::path::Path) -> bool {
+    matches!(path.file_name().and_then(|name| name.to_str()), Some("PdfCraft" | "pdfcraft" | "PdfCraftData"))
+}
+
+/// Normal settings lookup reads `BRUCITEPDF_CONFIG_DIR` only. `PDFCRAFT_CONFIG_DIR` is a
+/// different product's variable and does not choose or create a folder.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn settings_lookup_ignores_pdfcraft_config_dir() {
+    use craft::settings::Location;
+    use craft::settings::paths::{self, Portable, Probe};
+    let root = std::env::temp_dir().join(format!("brucitepdf-ignore-pdfcraft-config-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let pdfcraft = root.join("PdfCraft");
+    let platform = root.join("config");
+    let chosen = root.join("from-brucite-env");
+    std::fs::create_dir_all(&pdfcraft).unwrap();
+    std::fs::create_dir_all(&platform).unwrap();
+    std::fs::create_dir_all(&chosen).unwrap();
+    std::fs::write(pdfcraft.join("secret.txt"), b"leave-me").unwrap();
+    let portable = Portable { markers: PdfCraftSettings::PORTABLE_MARKERS, dir: PdfCraftSettings::PORTABLE_DIR };
+    let pdfcraft_only = pdfcraft.clone();
+    let ignored = paths::resolve_named(
+        PdfCraftSettings::APP_ID,
+        PdfCraftSettings::FOLDER_NAME,
+        &portable,
+        &Location::Auto,
+        &Probe {
+            env: Box::new(move |name| (name == "PDFCRAFT_CONFIG_DIR").then(|| pdfcraft_only.clone().into())),
+            exe_dir: None,
+            platform_config_dir: Some(platform.clone()),
+        },
+    );
+    assert_eq!(ignored.dir.as_deref(), Some(platform.join("BrucitePDF").as_path()));
+    assert!(!matches!(ignored.rule, craft::settings::Rule::EnvVar(_)));
+    let pdfcraft_too = pdfcraft.clone();
+    let chosen_env = chosen.clone();
+    let honored = paths::resolve_named(
+        PdfCraftSettings::APP_ID,
+        PdfCraftSettings::FOLDER_NAME,
+        &portable,
+        &Location::Auto,
+        &Probe {
+            env: Box::new(move |name| match name {
+                "PDFCRAFT_CONFIG_DIR" => Some(pdfcraft_too.clone().into()),
+                "BRUCITEPDF_CONFIG_DIR" => Some(chosen_env.clone().into()),
+                _ => None,
+            }),
+            exe_dir: None,
+            platform_config_dir: Some(platform),
+        },
+    );
+    assert_eq!(honored.dir.as_deref(), Some(chosen.as_path()));
+    assert_eq!(std::fs::read(pdfcraft.join("secret.txt")).unwrap(), b"leave-me");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The `app.ron` of each folder, read only for a PrintCraft entry. A `pdfcraft` entry is not imported.
 pub fn legacy_files_in(folders: &[PathBuf]) -> Vec<LegacyFile<PdfCraftSettings>> {
-    folders
-        .iter()
-        .flat_map(|folder| {
-            let path = folder.join("app.ron");
-            [
-                LegacyFile { paths: vec![path.clone()], parse: parse_app_ron_pdfcraft },
-                LegacyFile { paths: vec![path], parse: parse_app_ron_printcraft },
-            ]
-        })
-        .collect()
+    folders.iter().map(|folder| LegacyFile { paths: vec![folder.join("app.ron")], parse: parse_app_ron_printcraft }).collect()
 }
 
 type Parsed = Result<(PdfCraftSettings, Vec<SectionError>), String>;
 
-/// An `app.ron` written by PdfCraft: the JSON string under `pdfcraft`.
-fn parse_app_ron_pdfcraft(inputs: &[LegacyInput<'_>]) -> Parsed {
-    parse_app_ron(the_file(inputs)?, "pdfcraft")
-}
-
-/// An `app.ron` written by PrintCraft, PdfCraft's former name: the JSON string under `printcraft`.
+/// An `app.ron` written by PrintCraft, the app's former name: the JSON string under `printcraft`.
 fn parse_app_ron_printcraft(inputs: &[LegacyInput<'_>]) -> Parsed {
     parse_app_ron(the_file(inputs)?, "printcraft")
 }

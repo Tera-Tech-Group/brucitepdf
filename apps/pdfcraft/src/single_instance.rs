@@ -4,11 +4,11 @@
 //! Outlook attachments, Explorer double-clicks and Open With all start `pdfcraft.exe "<file>"`, and
 //! a file manager or `xdg-open` starts `pdfcraft <file>` the same way, so until now every file got
 //! its own process and window. The first PdfCraft listens on a Unix domain socket. On Windows (10
-//! 1803 and later) it is in `%LOCALAPPDATA%\PdfCraft` (a portable copy's too, as
+//! 1803 and later) it is in `%LOCALAPPDATA%\BrucitePDF` (a portable copy's too, as
 //! `portable-instance-…` and never in its own folder, #889) and is named after the Windows
 //! session (`instance-s1.sock` for session 1), so two sign-ins of the same
 //! user never open files in each other's windows. On Linux and the BSDs it is in
-//! `$XDG_RUNTIME_DIR/pdfcraft` and is named after the display (`instance-wayland-0.sock`), so a
+//! `$XDG_RUNTIME_DIR/brucitepdf` and is named after the display (`instance-wayland-0.sock`), so a
 //! launch on another display or seat opens its own window there. Either way it lives in a folder
 //! only the user can reach, so other accounts can't create, replace or reach it: nobody else can
 //! intercept a launch or open files in this user's window. Inside a Flatpak, `$XDG_RUNTIME_DIR` is
@@ -173,7 +173,7 @@ pub fn claim(files: &[String], may_hand_off: bool, combine: bool, profile_root: 
     }
 }
 
-/// The socket in `%LOCALAPPDATA%\PdfCraft` (beside the crash-recovery folder), or inside the
+/// The socket in `%LOCALAPPDATA%\BrucitePDF` (beside the crash-recovery folder), or inside the
 /// nightly profile's `single-instance` folder when running isolated; none when `%LOCALAPPDATA%` is unset.
 #[cfg(windows)]
 fn socket_path(profile_root: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
@@ -189,7 +189,7 @@ fn socket_path(profile_root: Option<&std::path::Path>) -> Option<std::path::Path
     std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(|d| std::path::PathBuf::from(d).join("BrucitePDF").join(name))
 }
 
-/// The socket in `$XDG_RUNTIME_DIR/pdfcraft`, or inside the nightly profile's `single-instance`
+/// The socket in `$XDG_RUNTIME_DIR/brucitepdf`, or inside the nightly profile's `single-instance`
 /// folder when running isolated; none when `$XDG_RUNTIME_DIR` is unset.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn socket_path(profile_root: Option<&std::path::Path>) -> Option<std::path::PathBuf> {

@@ -62,10 +62,10 @@ pub fn allowed_now(connect_agents: bool) -> bool {
     shared::agents_allowed(shared::mcp_flag(), shared::launcher_allows(LAUNCHER_APP_ID), connect_agents)
 }
 
-/// The desktop app's settings folder, chosen the way the app chooses it (`PDFCRAFT_CONFIG_DIR`, a
+/// The desktop app's settings folder, chosen the way the app chooses it (`BRUCITEPDF_CONFIG_DIR`, a
 /// portable data folder beside the executables, else the platform's folder): the same names as
 /// `pdfcraft_ui_egui::settings::PdfCraftSettings`. `None` when there is none (an empty
-/// `PDFCRAFT_CONFIG_DIR`, no home folder).
+/// `BRUCITEPDF_CONFIG_DIR`, no home folder). `PDFCRAFT_CONFIG_DIR` is not read.
 pub fn settings_dir() -> Option<PathBuf> {
     use craft::settings::paths::{self, Portable, Probe};
     let portable = Portable { markers: &["portable.txt", "BrucitePDF.portable"], dir: "BrucitePDFData" };

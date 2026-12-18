@@ -47,7 +47,7 @@ pub(crate) fn frame_for(
     };
     let requires_native_frame = requires_native_frame(build, renderer);
     let pref = if requires_native_frame { TitleBarPref::System } else { saved };
-    (decide_for(Prefix::new("PDFCRAFT"), backend, pref), requires_native_frame)
+    (decide_for(Prefix::new("BRUCITEPDF"), backend, pref), requires_native_frame)
 }
 
 #[cfg(test)]
@@ -82,7 +82,7 @@ mod tests {
             policy::{Backend, TitleBarPref, decide_for},
         };
         let backend = Backend::from_env();
-        let decide = |pref| decide_for(Prefix::new("PDFCRAFT"), backend, pref);
+        let decide = |pref| decide_for(Prefix::new("BRUCITEPDF"), backend, pref);
         for saved in [TitleBarPref::Integrated, TitleBarPref::System] {
             let (frame, forced) = frame_for(Some(19045), Glow, saved, backend);
             assert!(forced);

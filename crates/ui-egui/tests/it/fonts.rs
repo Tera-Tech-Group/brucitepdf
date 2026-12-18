@@ -30,7 +30,7 @@ fn families() -> Vec<FontId> {
 }
 
 /// The bundled faces, with no craft-fonts and no installed system face: text symbols must keep
-/// working with `PDFCRAFT_SYSTEM_FONTS=0`.
+/// working with `BRUCITEPDF_SYSTEM_FONTS=0`.
 #[test]
 fn bundled_monochrome_symbols_have_glyphs() {
     let mut fonts = Fonts::new(TextOptions::default(), definitions("en"));

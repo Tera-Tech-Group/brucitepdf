@@ -179,7 +179,7 @@ fn render_reports_a_missing_or_wrong_password_as_info_does() {
                 .unwrap();
             let (info, stderr) = (String::from_utf8_lossy(&info.stderr), String::from_utf8_lossy(&render.stderr));
             assert!(!render.status.success(), "{alg:?} with {password:?}");
-            assert_eq!(stderr.trim(), format!("pdfcraft-cli: {expected}"), "{alg:?} with {password:?}");
+            assert_eq!(stderr.trim(), format!("brucitepdf-cli: {expected}"), "{alg:?} with {password:?}");
             assert_eq!(stderr, info, "{alg:?} with {password:?}: the same words as info");
             assert!(!png.exists(), "{alg:?} with {password:?}: no image is written");
         }

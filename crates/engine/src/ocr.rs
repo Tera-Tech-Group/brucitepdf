@@ -152,7 +152,7 @@ pub struct OcrSettings {
     /// to the review overlay's bands, which use [`band_for`]).
     pub low_confidence_threshold: f32,
     /// Where the Tesseract program lives, when the user configured it (a preference — the
-    /// `PDFCRAFT_TESSERACT` environment variable is the fallback in the engine; never taken
+    /// `BRUCITEPDF_TESSERACT` environment variable is the fallback in the engine; never taken
     /// from document data). A configured path must be absolute to an existing, executable
     /// file; an invalid configuration makes the engine unavailable rather than silently
     /// searching the PATH. `None` means the PATH search decides.
@@ -320,7 +320,7 @@ static PROBING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// static mutex is held while the discovery process runs: the cache is read under the lock,
 /// released for the probe, and the result is written back when it arrives (concurrent probes
 /// of the same location may both run; the last write wins and both answers are valid). A
-/// user-configured path (`settings.tesseract_path`, else the `PDFCRAFT_TESSERACT`
+/// user-configured path (`settings.tesseract_path`, else the `BRUCITEPDF_TESSERACT`
 /// environment variable) is validated before any process starts; an invalid configuration is
 /// unavailable rather than a PATH fallback. This waits for the probe: the UI thread uses
 /// [`tesseract_engine_now`].
@@ -489,7 +489,7 @@ pub struct EngineStatus {
 
 /// The engines' status, in the order the Engine dropdown lists them: ocrs (built in), then
 /// tesseract (the external program). Tesseract's availability is judged the same way
-/// [`recognizers`] judges it under the default settings: the `PDFCRAFT_TESSERACT` environment
+/// [`recognizers`] judges it under the default settings: the `BRUCITEPDF_TESSERACT` environment
 /// variable when set, else the PATH. This waits for the (cached) Tesseract probe; the tools
 /// and tests call it, never the UI thread.
 pub fn engines_status() -> Vec<EngineStatus> {
@@ -538,7 +538,7 @@ fn tesseract_engine(configured: Option<&str>) -> Option<Arc<dyn Recognizer>> {
 /// the fallback (a preference file rarely survives onto another machine). Both are user
 /// choices — this is never taken from document data.
 fn configured_tesseract(settings: &OcrSettings) -> Option<String> {
-    settings.tesseract_path.clone().or_else(|| std::env::var_os("PDFCRAFT_TESSERACT").map(|v| v.to_string_lossy().into_owned()))
+    settings.tesseract_path.clone().or_else(|| std::env::var_os("BRUCITEPDF_TESSERACT").map(|v| v.to_string_lossy().into_owned()))
 }
 
 /// The engine selector: builds each engine once and hands out the pair `settings.engine`
@@ -633,7 +633,7 @@ fn models_missing() -> String {
 /// waits for it: tools and tests call it; the UI asks [`engine_unavailable_reason`], which
 /// never waits.
 pub fn available() -> bool {
-    let configured = std::env::var_os("PDFCRAFT_TESSERACT").map(|v| v.to_string_lossy().into_owned());
+    let configured = std::env::var_os("BRUCITEPDF_TESSERACT").map(|v| v.to_string_lossy().into_owned());
     ocrs_loaded() || Models::find().is_some() || tesseract_engine(configured.as_deref()).is_some()
 }
 
@@ -651,7 +651,7 @@ pub fn engine_unavailable_reason(engine: EngineChoice) -> Option<String> {
     let ocrs = models_installed_cached();
     #[cfg(not(target_arch = "wasm32"))]
     let tesseract = {
-        let configured = std::env::var_os("PDFCRAFT_TESSERACT").map(|v| v.to_string_lossy().into_owned());
+        let configured = std::env::var_os("BRUCITEPDF_TESSERACT").map(|v| v.to_string_lossy().into_owned());
         match tesseract_engine_now(configured.as_deref()) {
             Probe::Known(Some(_)) => Ok(()),
             Probe::Known(None) => Err(tesseract_unavailable()),

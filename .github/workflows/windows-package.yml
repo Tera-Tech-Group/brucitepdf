@@ -1,0 +1,101 @@
+name: Windows package
+
+# Unsigned Windows x64 MSI and portable zip, uploaded as Actions artifacts.
+# Does not sign, tag, or publish a GitHub Release. Signing stays in release.yml and
+# needs a certificate this repository does not store.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows-package.yml
+      - packaging/windows/**
+      - apps/pdfcraft/build.rs
+      - apps/pdfcraft-cli/build.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  x64:
+    name: Windows x64 package
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: b076417b5880bd4154bd22f00695b1d28c6bea83
+          path: craft-fonts
+          persist-credentials: false
+
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: 866aff71dd63d8369eb100b9c432b5af1400c22a
+          path: craft-i18n
+          persist-credentials: false
+
+      # The step-security fork of this action refuses to run on a private repository
+      # without a StepSecurity subscription. The upstream action does not.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.95.0
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-package-x64
+
+      - name: Install WiX 5.0.2
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'brucitepdf-wix'
+          dotnet tool install --tool-path $tools wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed.' }
+          $tools >> $env:GITHUB_PATH
+
+      - name: Build the unsigned x64 package
+        shell: pwsh
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_REQUIRE_WINRES: "1"
+        run: ./packaging/windows/package.ps1 -Arch x64
+
+      - name: Require the MSI and portable zip
+        shell: pwsh
+        run: |
+          $dist = Join-Path (Get-Location) "dist/release"
+          $msi = @(Get-ChildItem -Path $dist -Filter "*.msi" -File -ErrorAction SilentlyContinue)
+          $zip = @(Get-ChildItem -Path $dist -Filter "*-portable.zip" -File -ErrorAction SilentlyContinue)
+          if ($msi.Count -ne 1 -or $zip.Count -ne 1) {
+            Write-Error "dist/release must contain exactly one .msi and one -portable.zip (msi=$($msi.Count), zip=$($zip.Count))"
+            exit 1
+          }
+          Write-Host "uploading $($msi[0].Name) and $($zip[0].Name)"
+
+      - name: Upload the MSI and portable zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brucitepdf-windows-x64
+          path: |
+            dist/release/*.msi
+            dist/release/*-portable.zip
+          if-no-files-found: error

@@ -119,18 +119,18 @@ fn unloaded_packs(arg: &str, stderr: &str) -> Vec<String> {
     arg.split('+').filter(|pack| failed(pack)).map(str::to_string).collect()
 }
 
-/// The user-configured program location, when valid: `$PDFCRAFT_TESSERACT` (a user
+/// The user-configured program location, when valid: `$BRUCITEPDF_TESSERACT` (a user
 /// preference, never taken from document data). An invalid value — relative, missing, a
 /// directory, not executable — means unavailable: an explicit setting is never silently
 /// replaced by a PATH search.
 pub fn configured_path() -> Option<PathBuf> {
-    let value = std::env::var_os("PDFCRAFT_TESSERACT")?;
+    let value = std::env::var_os("BRUCITEPDF_TESSERACT")?;
     let program = PathBuf::from(value);
     program_is_executable(&program).then_some(program)
 }
 
 /// The program [`TesseractCli::find`] would run: a set `configured` location (the value of
-/// `PDFCRAFT_TESSERACT`) decides alone, so an invalid one yields `None` and `search` (the PATH)
+/// `BRUCITEPDF_TESSERACT`) decides alone, so an invalid one yields `None` and `search` (the PATH)
 /// is not even consulted; only when nothing is configured does `search` decide.
 fn locate(configured: Option<std::ffi::OsString>, search: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
     match configured {
@@ -336,7 +336,7 @@ impl TesseractCli {
     }
 
     /// The program this machine offers, if it answers `--list-langs`: the user-configured
-    /// location ([`configured_path`] / `$PDFCRAFT_TESSERACT`) when valid, else the first
+    /// location ([`configured_path`] / `$BRUCITEPDF_TESSERACT`) when valid, else the first
     /// absolute PATH entry that holds an executable `tesseract`.
     ///
     /// # The PATH-lookup risk
@@ -345,13 +345,13 @@ impl TesseractCli {
     /// the PATH runs as a subprocess with this application's privileges — it sees the page
     /// image and anything the process can reach. The language code and the page image still
     /// never come from document data, but a user who handles untrusted documents should pin
-    /// the exact program with `PDFCRAFT_TESSERACT`, which is validated (absolute, existing,
+    /// the exact program with `BRUCITEPDF_TESSERACT`, which is validated (absolute, existing,
     /// executable file) before any process starts.
     ///
-    /// A `PDFCRAFT_TESSERACT` that is set but invalid fails closed: it is never replaced by
+    /// A `BRUCITEPDF_TESSERACT` that is set but invalid fails closed: it is never replaced by
     /// the PATH search.
     pub fn find() -> Option<TesseractCli> {
-        TesseractCli::at(locate(std::env::var_os("PDFCRAFT_TESSERACT"), path_search)?)
+        TesseractCli::at(locate(std::env::var_os("BRUCITEPDF_TESSERACT"), path_search)?)
     }
 
     /// Run `tesseract --list-langs` and parse it; also decides [`TesseractCli::available`].
@@ -817,7 +817,7 @@ mod tests {
         assert!(!path.exists());
     }
 
-    /// A set `PDFCRAFT_TESSERACT` decides alone: when it is invalid, [`TesseractCli::find`] does
+    /// A set `BRUCITEPDF_TESSERACT` decides alone: when it is invalid, [`TesseractCli::find`] does
     /// not fall back to a PATH copy (which would run a program the user did not name); the PATH
     /// search only runs when nothing is configured.
     #[test]

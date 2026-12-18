@@ -47,7 +47,7 @@ impl Automation {
         }))
     }
 
-    /// Each root resolved as a `folder` argument is, so a relative one (from `PDFCRAFT_MODELS`)
+    /// Each root resolved as a `folder` argument is, so a relative one (from `BRUCITEPDF_MODELS`)
     /// is read inside the automation root rather than the working folder; refused ones are
     /// counted, not named.
     pub(crate) fn resolve_roots(&self, roots: Vec<PathBuf>) -> (Vec<PathBuf>, usize) {
