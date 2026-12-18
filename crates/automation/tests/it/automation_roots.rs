@@ -107,7 +107,7 @@ fn refused(server: &mut McpServer, name: &str, args: Value, why: &str) {
 
 /// The text of document 1, through the resource a client can read it with.
 fn text_of(server: &mut McpServer, doc: u64) -> String {
-    rpc(server, "resources/read", json!({"uri": format!("pdfcraft://doc/{doc}/text")}))["result"]["contents"][0]["text"]
+    rpc(server, "resources/read", json!({"uri": format!("brucitepdf://doc/{doc}/text")}))["result"]["contents"][0]["text"]
         .as_str()
         .unwrap_or_default()
         .to_owned()

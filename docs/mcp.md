@@ -259,8 +259,8 @@ harmlessly ignored; the server does not provide background export progress or ca
 
 ## Resources and protocol versions
 
-`pdfcraft://document` returns the session's document information (as `doc_inspect` without
-arguments), including an empty `documents` array before any PDF is opened. `pdfcraft://commands`
+`brucitepdf://document` returns the session's document information (as `doc_inspect` without
+arguments), including an empty `documents` array before any PDF is opened. `brucitepdf://commands`
 returns the command catalog (as `command_list`). Existing per-document info, text and page-image
 resources and their templates are preserved.
 

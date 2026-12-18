@@ -1433,10 +1433,26 @@ fn pixel_at(h: &Harness<'static, PdfCraftApp>, pixels: &image::RgbaImage, x: f32
 }
 
 fn has_blue_near(pixels: &image::RgbaImage, p: Pos2) -> bool {
+    let theme = pdfcraft_ui_egui::app_theme();
+    let appearance = craft::theme::Appearance {
+        mode: craft::theme::Mode::Light,
+        contrast: craft::theme::Contrast::Standard,
+        size: Default::default(),
+        text_size: Default::default(),
+        reduced_motion: false,
+    };
+    let color = craft::theme::resolve(&theme, appearance, None).tokens.color;
+    let marks = [color.accent.solid.0, color.overlay.line.0];
     (-5..=5).any(|dy| {
         (-5..=5).any(|dx| {
             let v = pixels.get_pixel((p.x as i32 + dx) as u32, (p.y as i32 + dy) as u32).0;
-            i32::from(v[2]) > i32::from(v[0]) + 40 && i32::from(v[2]) > i32::from(v[1]) + 35
+            let blue = i32::from(v[2]) > i32::from(v[0]) + 40 && i32::from(v[2]) > i32::from(v[1]) + 35;
+            let branded = marks.iter().any(|mark| {
+                (i32::from(v[0]) - i32::from(mark[0])).abs() < 48
+                    && (i32::from(v[1]) - i32::from(mark[1])).abs() < 48
+                    && (i32::from(v[2]) - i32::from(mark[2])).abs() < 48
+            });
+            blue || branded
         })
     })
 }

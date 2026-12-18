@@ -7,7 +7,7 @@
 //!
 //! Implemented: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`,
 //! `resources/templates/list`, `resources/read`, and the `notifications/*` the client sends.
-//! Resources expose the open documents read-only: `pdfcraft://doc/{doc}/info` (JSON),
+//! Resources expose the open documents read-only: `brucitepdf://doc/{doc}/info` (JSON),
 //! `…/text` (plain text), `…/page/{page}/text` and `…/page/{page}/image` (PNG; `?dpi=` 1–600). Tool failures are reported in the result (`isError: true`) so the agent can read
 //! them; protocol errors use JSON-RPC error codes.
 
@@ -427,7 +427,7 @@ fn tool_error(message: &str) -> Value {
     json!({ "content": [{ "type": "text", "text": message }], "isError": true })
 }
 
-/// The resource behind a `pdfcraft://` URI.
+/// The resource behind a `brucitepdf://` URI.
 #[derive(Debug, PartialEq)]
 enum Resource {
     Info(u64),

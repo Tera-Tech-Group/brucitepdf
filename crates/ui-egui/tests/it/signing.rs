@@ -1043,8 +1043,25 @@ fn the_validation_marks_over_signatures_can_be_turned_off() {
             })
             .count()
     };
-    // The status mark is the Valid icon, tinted green and drawn inside the widget's box.
-    let green = egui::Color32::from_rgb(0x00, 0x6E, 0x5C);
+    // The status mark is the Valid icon, tinted with the theme's good ink and drawn inside the widget's box.
+    let good = craft::theme::resolve(
+        &pdfcraft_ui_egui::app_theme(),
+        craft::theme::Appearance {
+            mode: craft::theme::Mode::Light,
+            contrast: craft::theme::Contrast::Standard,
+            size: Default::default(),
+            text_size: Default::default(),
+            reduced_motion: false,
+        },
+        None,
+    )
+    .tokens
+    .color
+    .status
+    .good
+    .fg
+    .0;
+    let green = egui::Color32::from_rgba_unmultiplied(good[0], good[1], good[2], good[3]);
     let marks = |h: &Harness<'static, PdfCraftApp>| {
         let (a, b) = (at(h, widget[0] as f32, widget[3] as f32), at(h, widget[2] as f32, widget[1] as f32));
         let boxed = egui::Rect::from_two_pos(a, b).expand(1.0);
