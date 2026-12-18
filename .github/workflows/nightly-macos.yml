@@ -1,9 +1,9 @@
 name: Nightly macOS
 
 # The workspace's tests on macOS, each night and on demand. Pull requests and main run Linux and
-# Windows only (ci.yml): the org's 5 macOS runners are kept for release builds, and release.yml
-# builds and signs the macOS app without running the tests. This one leg a night finds a
-# macOS-only failure within a day, not at release time or from a user.
+# Windows only (ci.yml): macOS runners are kept for release builds, and release.yml builds and
+# signs the macOS app without running the tests. This one leg a night finds a macOS-only failure
+# within a day, not at release time.
 on:
   workflow_dispatch:
 
@@ -11,20 +11,62 @@ on:
 permissions:
   contents: read
 
-# A newer run replaces one still queued or running.
 concurrency:
   group: nightly-macos-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+  RUST_TOOLCHAIN: "1.95.0"
+
 jobs:
-  gate:
-    # Tracks @main so suite-wide CI fixes reach every app without a PR in each repository.
-    uses: storytold/craft-common-actions/.github/workflows/gate.yml@main
-    with:
-      os: '["macos-latest"]'
-      # Same craft-fonts commit as ci.yml, release.yml and freebsd.yml.
-      craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-      # Every test, and all of their failures in one run. The whole workspace took 37 minutes on
-      # macos-latest on 10 Nov 2026.
-      command: cargo test --workspace --locked --no-fail-fast
-      timeout-minutes: 90
+  test:
+    name: macOS tests
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: nightly-macos-${{ env.CRAFT_FONTS_REF }}
+          save-if: false
+      - name: Test
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+        run: cargo test --workspace --locked --no-fail-fast

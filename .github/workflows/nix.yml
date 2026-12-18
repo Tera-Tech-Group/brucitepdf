@@ -18,6 +18,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  nix:
-    # Intentionally tracked at @main (not SHA-pinned) so org-wide CI improvements, security fixes, and build optimizations propagate without PR churn across all craftapp repos.
-    uses: storytold/craft-common-actions/.github/workflows/nix.yml@main
+  eval:
+    name: eval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No flake to evaluate
+        if: hashFiles('flake.nix') == ''
+        run: echo "No flake.nix in this repository; nothing to evaluate."
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        if: hashFiles('flake.nix') != ''
+      - name: Check flake evaluation
+        if: hashFiles('flake.nix') != ''
+        run: nix flake check --no-build --all-systems

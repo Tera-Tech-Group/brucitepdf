@@ -196,8 +196,8 @@ $Zip = Join-Path $Dist "brucitepdf-$Version-windows-$Arch-portable.zip"
 Remove-Item -Force $Zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $Portable -DestinationPath $Zip
 
-# Smoke-test the CLI when this machine can run it. An ARM64 build made on an x64 runner can't run
-# here; .github/workflows/windows-arm64.yml installs and runs it on ARM64 instead.
+# Smoke-test the CLI when this machine can run it. The ARM64 workflow builds on windows-11-arm,
+# so this check runs there; a cross-compiled ARM64 binary is skipped on an x64 host.
 $HostArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 if ($Arch -ne 'arm64' -or $HostArch -eq 'arm64') {
   Invoke-Native 'brucitepdf-cli --version' { & (Join-Path $Stage 'brucitepdf-cli.exe') --version }

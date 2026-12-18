@@ -19,8 +19,100 @@ concurrency:
 
 jobs:
   lint:
-    # Intentionally tracked at @main (not SHA-pinned) so org-wide CI improvements, security fixes, and build optimizations propagate without PR churn across all craftapp repos.
-    uses: storytold/craft-common-actions/.github/workflows/packaging-lint.yml@main
+    name: packaging lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install lint tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            shellcheck desktop-file-utils appstream libxml2-utils python3-yaml
+          version=1.7.12
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          url="https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "$url"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xz -C "$RUNNER_TEMP" -f "$RUNNER_TEMP/$archive" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: actionlint
+        run: actionlint -color
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find packaging -type f -name '*.sh' -print0)
+          if ((${#files[@]})); then
+            shellcheck "${files[@]}"
+          fi
+      - name: PowerShell parse
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($f in Get-ChildItem packaging/windows/*.ps1) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) {
+              $errors | ForEach-Object { Write-Output "::error file=$($f.Name)::$_" }
+              $failed = $true
+            } else {
+              Write-Output "ok $($f.Name)"
+            }
+          }
+          if ($failed) { exit 1 }
+      - name: XML, desktop entry, AppStream, Flatpak manifest
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          wxs=(packaging/windows/*.wxs)
+          plist=(packaging/macos/*.plist packaging/macos/*.plist.in)
+          xml=(packaging/linux/*.xml packaging/linux/*.xml.in)
+          if ((${#wxs[@]} + ${#plist[@]} + ${#xml[@]})); then
+            xmllint --noout "${wxs[@]}" "${plist[@]}" "${xml[@]}"
+          fi
+          if ((${#wxs[@]})); then
+            if grep -oE '<Icon Id="[^"]*"' "${wxs[@]}" | grep -vE '\.(ico|exe)"$'; then
+              echo "::error::Icon Id must end in .ico or .exe"
+              exit 1
+            fi
+            dupes=$(grep -oiE '(UpgradeCode|Guid)="[0-9A-F-]{36}"' "${wxs[@]}" | cut -d'"' -f2 | sort -f | uniq -di || true)
+            if [[ -n "$dupes" ]]; then
+              echo "::error::duplicate GUID"
+              printf '%s\n' "$dupes"
+              exit 1
+            fi
+          fi
+          for df in packaging/linux/*.desktop; do
+            [[ -f "$df" ]] || continue
+            desktop-file-validate "$df"
+          done
+          for mi in packaging/linux/*.metainfo.xml.in; do
+            [[ -f "$mi" ]] || continue
+            base=$(basename "$mi" .in)
+            sed -e 's/@VERSION@/0.0.0/' -e 's/@DATE@/2026-01-01/' "$mi" >"$RUNNER_TEMP/$base"
+            appstreamcli validate --no-net --explain "$RUNNER_TEMP/$base"
+          done
+          python3 - <<'PY'
+          import glob
+          import yaml
+
+          src_files = [path for path in glob.glob("packaging/linux/flatpak/*.yml") if not path.endswith(".bundle.yml")]
+          bundle_files = glob.glob("packaging/linux/flatpak/*.bundle.yml")
+          if src_files and bundle_files:
+              src = yaml.safe_load(open(src_files[0], encoding="utf-8"))
+              bundle = yaml.safe_load(open(bundle_files[0], encoding="utf-8"))
+              for key in ("runtime", "runtime-version", "sdk", "finish-args"):
+                  if key in src and key in bundle and src[key] != bundle[key]:
+                      raise SystemExit(f"Flatpak manifests disagree on {key}: {src[key]!r} vs {bundle[key]!r}")
+              print("Flatpak manifests ok")
+          PY
 
   windows-install-policy:
     timeout-minutes: 10

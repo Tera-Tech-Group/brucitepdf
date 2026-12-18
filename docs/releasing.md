@@ -1,12 +1,14 @@
 # Releasing BrucitePDF
 
-Every push to the `release` branch runs `.github/workflows/release.yml`, which calls the shared
-storytold release pipeline. The product version follows upstream PdfCraft (`0.23.1` in
-`[workspace.package]`). A GitHub Release ships the Windows MSI and the portable zip. Azure
-Artifact Signing is the intended Windows signature and is still pending: on `release` the Windows
-job **refuses to build unless a code-signing certificate is configured** (`WINDOWS_CERTIFICATE` or
-the Azure Trusted Signing secrets). Do not push `release` or publish a draft from this repository
-until that certificate is in place.
+Every push to the `release` branch runs `.github/workflows/release.yml`. That workflow is local:
+the shared storytold release pipeline installs `step-security/dtolnay-rust-toolchain`, which
+refuses to run on a private repository without a StepSecurity subscription. The product version
+follows upstream PdfCraft (`0.23.1` in `[workspace.package]`). A GitHub Release ships the
+packages below as a draft. Azure Artifact Signing is the intended Windows signature and is still
+pending: on `release` the Windows job **refuses to build unless a code-signing certificate is
+configured** (`WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD`, or the Azure Trusted
+Signing secrets). Do not push `release` or publish a draft from this repository until that
+certificate is in place.
 
 An unsigned Windows x64 package (MSI and portable zip) is built by
 [`.github/workflows/windows-package.yml`](../.github/workflows/windows-package.yml). It uploads
@@ -29,43 +31,50 @@ User-facing names say **BrucitePDF**. Windows package files are
    Commit the change through the normal review flow (see the `Release: PdfCraft v0.2.1` PR).
 2. **Merge `main` into `release`** (or fast-forward it) and push. The workflow starts by itself.
 3. **Wait for the draft.** When every job has finished (the macOS compile is the long wait, then signing and notarization), the
-   Releases page has a draft `PdfCraft v0.3.0` targeting the pushed commit, with every artifact
-   and `SHA256SUMS.txt`. The notes are generated from the merged PRs.
-4. **Check it.** Download an installer or two and read the job summaries. A `::warning::` there
-   means a signing secret was missing and that artifact is unsigned.
-5. **Publish** the draft in the GitHub UI. Publishing creates the `v0.3.0` tag. Versions with a
-   pre-release suffix (`-rc.1`) are marked as pre-releases.
+   Releases page has a draft `BrucitePDF v0.3.0` targeting the pushed commit, with every artifact
+   and `SHA256SUMS.txt`. The notes are the latest commit subjects. Opening the draft creates the
+   `v0.3.0` tag; the release stays unpublished until you publish it.
+4. **Check it.** Download an installer or two and read the job summaries. A real release fails
+   closed when Windows, macOS, or RPM signing material is missing. A dry run leaves those
+   packages unsigned and does not open a draft.
+5. **Publish** the draft in the GitHub UI. Versions with a pre-release suffix (`-rc.1`) are marked
+   as pre-releases.
 
 Pushing to `release` again before you publish rebuilds the same draft and replaces its assets.
 Once the draft is published, the workflow refuses to touch that version again, so bump it first.
 
-**Test runs:** *Actions ▸ Release ▸ Run workflow* runs the whole pipeline by hand. The optional
+**Test runs:** *Actions ▸ Release ▸ Run workflow* runs the pipeline by hand. The optional
 `version` input (such as `0.3.0-rc.1`) overrides `Cargo.toml` for that run only; each job applies it
-with `cargo xtask version set` before building, so the binaries report it too. The signing jobs
-(macOS, Windows) and the draft-release job use the `release` environment, so pick the `release`
-branch in the dialog for a full run. On any other branch the same dispatch is a **dry run**: the
-Linux, Flatpak, FreeBSD and web jobs build and check everything, the signing jobs are refused by the
-environment's branch rule, and the draft-release job (which needs them) is skipped, so nothing is
-published (`gh workflow run release.yml --ref <branch>`).
+with `cargo xtask version set` before building, so the binaries report it too. Tick **dry-run** to
+build every package without signing and without publishing a draft. A dispatch on any branch other
+than `release` is also unsigned and does not publish, because signing reads the `release`
+environment and that environment is selected only for a real release. On `release`, with dry-run
+left off, the macOS, Windows, and Linux jobs use that environment and the last job opens or
+updates the draft.
 
 ## What gets built
 
 | Platform | Artifacts | Built on |
 |---|---|---|
-| macOS 11+ (universal: Apple silicon + Intel) | `pdfcraft-<v>-macos-universal.dmg`, `pdfcraft-cli-<v>-macos-universal.zip` | `macos-15` (each architecture on its own runner, then packaged) |
+| macOS 11+ (universal: Apple silicon + Intel) | `brucitepdf-<v>-macos-universal.dmg`, `brucitepdf-cli-<v>-macos-universal.zip` | `macos-15` (each architecture on its own runner, then packaged) |
 | Windows 10+ x64 | `brucitepdf-<v>-windows-x64.msi`, `brucitepdf-<v>-windows-x64-portable.zip` | `windows-latest` |
-| Windows 10+ x86 (32-bit) | `brucitepdf-<v>-windows-x86.msi`, `brucitepdf-<v>-windows-x86-portable.zip` | `windows-latest` (`package.ps1 -Arch x86`; not in the unsigned package workflow) |
-| Windows 11 on ARM64 | `brucitepdf-<v>-windows-arm64.msi`, `brucitepdf-<v>-windows-arm64-portable.zip` | `windows-latest` (cross-compiled) |
-| Linux x86_64 | `pdfcraft-<v>-linux-x86_64.{AppImage,AppImage.zsync,deb,rpm,tar.gz}`, `pdfcraft-cli-<v>-linux-x86_64.tar.gz` | `ubuntu-22.04` |
-| Linux aarch64 | `pdfcraft-<v>-linux-aarch64.{AppImage,AppImage.zsync,deb,rpm,tar.gz}`, `pdfcraft-cli-<v>-linux-aarch64.tar.gz` | `ubuntu-22.04-arm` |
-| Linux riscv64 | `pdfcraft-<v>-linux-riscv64.{deb,rpm,tar.gz}` (glibc 2.39+) | `ubuntu-24.04` (cross-compiled; CLI smoke-tested under QEMU) |
-| Flatpak x86_64 | `pdfcraft-<v>-linux-x86_64.flatpak` | `ubuntu-24.04` (repackages the Linux tarball) |
-| Flatpak aarch64 | `pdfcraft-<v>-linux-aarch64.flatpak` | `ubuntu-24.04-arm` (repackages the Linux tarball) |
-| FreeBSD 15.1+ x86_64 | `pdfcraft-<v>-freebsd-x86_64.tar.gz` | FreeBSD VM on `ubuntu-latest` |
-| Web | `pdfcraft-web-<v>.zip` (a static site; see [`packaging/web/README.md`](../packaging/web/README.md)) | `ubuntu-latest` |
+| Windows 11 on ARM64 | `brucitepdf-<v>-windows-arm64.msi`, `brucitepdf-<v>-windows-arm64-portable.zip` | `windows-11-arm` |
+| Linux x86_64 | `brucitepdf-<v>-linux-x86_64.{AppImage,AppImage.zsync,deb,rpm,tar.gz}`, `brucitepdf-cli-<v>-linux-x86_64.tar.gz` | `ubuntu-22.04` |
+| Linux aarch64 | `brucitepdf-<v>-linux-aarch64.{AppImage,AppImage.zsync,deb,rpm,tar.gz}`, `brucitepdf-cli-<v>-linux-aarch64.tar.gz` | `ubuntu-22.04-arm` |
+| FreeBSD 15.1+ x86_64 | `brucitepdf-<v>-freebsd-x86_64.tar.gz` | FreeBSD 15.1 VM on `ubuntu-24.04` |
+| Web | `pdfcraft-web-<v>.zip` (a static site; see [`packaging/web/README.md`](../packaging/web/README.md)) | `ubuntu-24.04` |
 
-The ARM64 Windows build is cross-compiled on the x64 runner, so signing and WiX work as for the
-other Windows builds; `.github/workflows/windows-arm64.yml` installs and runs it on ARM64 hardware.
+`package.ps1 -Arch x86` still builds a 32-bit Windows package; the release matrix does not.
+Linux riscv64, Flatpak, Arch Linux, and FreeBSD aarch64 are not in this workflow. Flatpak's
+bundle script still looks for `bin/pdfcraft` in the tarball, while `package.sh` ships
+`usr/bin/brucitepdf`. FreeBSD aarch64's standard library is published from Rust 1.98, and this
+workspace is Rust 1.95. riscv64 and Arch packaging lived in the shared action's cross rootfs and
+makepkg steps.
+
+The ARM64 Windows package is built on `windows-11-arm`. `.github/workflows/windows-arm64.yml`
+builds the same unsigned package on that runner, checks the MSI and portable zip, installs the
+MSI, runs `brucitepdf-cli --version`, and uninstalls it. A dispatch of
+`.github/workflows/windows-package.yml` does the unsigned x64 build on `windows-latest`.
 
 Every binary reports its version (`pdfcraft --version`, `pdfcraft-cli --version`, *Help ▸ About*).
 The workflow sets `PDFCRAFT_BUILD_SHA` and `PDFCRAFT_BUILD_DATE` (`packaging/env.sh` fills them in
@@ -101,8 +110,8 @@ PDF declared as a document type with rank Alternate, so PdfCraft is offered unde
 without taking over from Preview). Files opened from Finder arrive as Apple events, which
 `apps/pdfcraft/src/apple_events.rs` receives.
 
-The release workflow sets `macos-split-build: true`, so each architecture is compiled on its own
-`macos-15` runner and the packaging job runs `packaging/macos/package.sh --arch universal --skip-build`.
+Each architecture is compiled on its own `macos-15` runner and the packaging job runs
+`packaging/macos/package.sh --arch universal --skip-build`.
 
 - **Signing** uses the hardened runtime and a secure timestamp, executable first, then the bundle.
   `packaging/macos/import-cert.sh` puts the certificate in a temporary keychain, deleted at the end
@@ -233,10 +242,11 @@ Locally (on Linux, with nfpm): `packaging/linux/package.sh` or `--formats "deb t
 
 ### FreeBSD
 
-GitHub has no FreeBSD runners, so the `freebsd` job runs `packaging/freebsd/package.sh` in a FreeBSD
-15.1 VM (shared 15.1-STABLE target) with the packages from `.github/workflows/freebsd.yml`. The tarball is a `/usr/local`-style tree
+GitHub has no FreeBSD runners, so the release `freebsd` job runs `packaging/freebsd/package.sh` in a
+FreeBSD 15.1 x86_64 VM on `ubuntu-24.04`. The tarball is a `/usr/local`-style tree
 with the same desktop entry, metainfo and icons as Linux. FreeBSD has no code signing for loose
-binaries; check the tarball against `SHA256SUMS.txt`.
+binaries; check the tarball against `SHA256SUMS.txt`. `.github/workflows/freebsd.yml` runs the
+workspace tests in the same kind of VM.
 
 ### Web
 
@@ -247,9 +257,13 @@ covered in [`packaging/web/README.md`](../packaging/web/README.md).
 ## Secrets
 
 The signing secrets live in the repository's **`release` environment** (*Settings ▸ Environments ▸
-release*), restricted to the `release` branch; every job in `release.yml` declares
-`environment: release`. Each secret is optional: if one is missing, that platform's artifacts are
-unsigned and the run shows a warning.
+release*), restricted to the `release` branch. A real release (a push to `release`, or a manual
+run on `release` with dry-run off) selects that environment for the macOS, Windows, and Linux
+jobs and for the draft. A dry run does not. On a real release, Windows refuses to build without
+a certificate, macOS refuses to build without the Apple signing and notarization secrets, and
+Linux refuses to build without `LINUX_SIGNING_KEY`. `KEYCHAIN_PASSWORD` is optional: macOS
+import generates one when it is empty. A dry run leaves Windows unsigned (`sign.ps1` warns and
+continues) and does not notarize macOS.
 
 | Secret | Used for |
 |---|---|
@@ -259,6 +273,7 @@ unsigned and the run shows a warning.
 | `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD` | base64 `.pfx` code-signing certificate and its password |
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | service principal for Azure Trusted Signing (instead of a `.pfx`) |
 | `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_CERT_PROFILE` | Trusted Signing endpoint, account and certificate profile |
+| `LINUX_SIGNING_KEY` | ASCII-armored OpenPGP secret key, with no passphrase, that signs the `.rpm` packages |
 
 `GITHUB_TOKEN` creates the release; only the final job gets `contents: write`.
 
