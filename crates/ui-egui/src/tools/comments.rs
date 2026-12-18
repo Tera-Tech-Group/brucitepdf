@@ -241,7 +241,7 @@ impl CommentTool {
             Self::Underline => "text_underline",
             Self::StrikeOut => "text_strikethrough",
             Self::Squiggly => "spline",
-            Self::FreehandHighlight => "freehand-highlighter",
+            Self::FreehandHighlight => "highlighter",
             Self::Ink => "pencil",
             Self::Line => "minus",
             Self::Arrow => "move-right",
