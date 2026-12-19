@@ -4238,7 +4238,7 @@ fn a_paragraph_editor_opens_at_full_opacity() {
     h.drag_at(top.center());
     h.run_steps(1);
     h.drop_at(top.center());
-    let theme = craft::theme::builtins().iter().find(|theme| theme.id.as_str() == "craft.graphite").unwrap();
+    let theme = pdfcraft_ui_egui::app_theme();
     let appearance = craft::theme::Appearance {
         mode: craft::theme::Mode::Light,
         contrast: craft::theme::Contrast::Standard,
@@ -4246,7 +4246,7 @@ fn a_paragraph_editor_opens_at_full_opacity() {
         text_size: Default::default(),
         reduced_motion: false,
     };
-    let [r, g, b, a] = craft::theme::resolve(theme, appearance, None).tokens.color.overlay.line.0;
+    let [r, g, b, a] = craft::theme::resolve(&theme, appearance, None).tokens.color.overlay.line.0;
     assert_eq!(a, 255, "the theme's outline is opaque");
     let accent = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
     for frame in 0..8 {

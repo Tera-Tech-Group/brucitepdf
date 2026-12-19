@@ -546,7 +546,7 @@ pub fn current() -> Lang {
 
 /// Does `lang` have a catalog entry for this plain string? (English never does: it is the source.)
 pub fn has(lang: Lang, s: &str) -> bool {
-    lang.i18n().get(lang.lang, "", s).is_some()
+    lang.i18n().get(lang.lang, "", catalog_source(s)).is_some()
 }
 
 /// Translate an English UI string into the current language ([`tr`] with [`current`]).
@@ -561,9 +561,28 @@ pub fn key_name(s: &str) -> &str {
     lang.i18n().get(lang.lang, "key", s).unwrap_or(s)
 }
 
+/// English sentences whose product name was rebranded. The catalogs in craft-i18n are still keyed
+/// by the previous wording (`pdfcraft.tsv`), so a lookup of the new sentence uses that row.
+fn catalog_source(s: &str) -> &str {
+    match s {
+        "This request comes from the document, not BrucitePDF. Only enter a password if you trust this document." => {
+            "This request comes from the document, not PdfCraft. Only enter a password if you trust this document."
+        }
+        "This field's font can't draw “{c}” ({code}), so BrucitePDF shows ? in its place. The value is saved, and other PDF viewers redraw the field from it." => {
+            "This field's font can't draw “{c}” ({code}), so PdfCraft shows ? in its place. The value is saved, and other PDF viewers redraw the field from it."
+        }
+        "The fonts BrucitePDF writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved." => {
+            "The fonts PdfCraft writes with can't draw “{c}” ({code}), so it shows as ? in every PDF viewer. The text is saved."
+        }
+        other => other,
+    }
+}
+
 /// Translate an English UI string; unknown strings come back unchanged.
 pub fn tr(lang: Lang, s: &str) -> &str {
-    lang.i18n().t(lang.lang, s)
+    let keyed = catalog_source(s);
+    let translated = lang.i18n().t(lang.lang, keyed);
+    if translated == keyed { s } else { translated }
 }
 
 /// How the layers below say their own sentences in the current language.

@@ -22,10 +22,102 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+  RUST_TOOLCHAIN: "1.95.0"
+
 jobs:
   freebsd:
-    # Intentionally tracked at @main (not SHA-pinned) so org-wide CI improvements, security fixes, and build optimizations propagate without PR churn across all craftapp repos.
-    uses: storytold/craft-common-actions/.github/workflows/freebsd.yml@main
-    with:
-      craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-      cargo-test-extra-args: --no-fail-fast
+    name: FreeBSD 15 x86_64 (build + test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - name: Add host swap for the VM
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 16G /craft-vm-swap
+          sudo chmod 600 /craft-vm-swap
+          sudo mkswap /craft-vm-swap >/dev/null
+          sudo swapon /craft-vm-swap
+          swapon --show
+      # aarch64-unknown-freebsd's standard library is published from Rust 1.98. This workspace
+      # is 1.95, so the guest tests the x86_64 host only.
+      - name: Build and test in FreeBSD 15.1
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: "15.1"
+          usesh: true
+          copyback: false
+          cpu: 4
+          mem: 12288
+          prepare: |
+            set -eu
+            pkg install -y bash git curl pkgconf cmake-core python3 libxkbcommon wayland libX11 libXcursor libXrandr libXi libxcb mesa-libs vulkan-loader gtk3 webkit2-gtk_41 libsoup3 fontconfig freetype2 alsa-lib dejavu
+            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.95.0 --profile minimal
+            version=0.9.150
+            sha256=7f75971eb6e0d44dfa76e75a936b438140e69292793d630e6c02331a9c6b3c31
+            archive=$(mktemp -d)/cargo-nextest.tar.gz
+            curl -fLsS --proto '=https' --proto-redir '=https' --retry 3 -o "$archive" \
+              "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$version/cargo-nextest-$version-x86_64-unknown-freebsd.tar.gz"
+            if [ "$(sha256 -q "$archive")" != "$sha256" ]; then
+              echo "error: cargo-nextest $version does not match its pinned checksum" >&2
+              exit 1
+            fi
+            tar -xzf "$archive" -C /usr/local/bin cargo-nextest
+          run: |
+            set -eu
+            . "$HOME/.cargo/env"
+            git config --global --add safe.directory "*"
+            chmod 755 /root
+            chmod -R a+rX "$HOME/.rustup" "$HOME/.cargo"
+            if ! id craft-test >/dev/null 2>&1; then
+              pw useradd craft-test -m -s /bin/sh
+            fi
+            chown -R craft-test "$PWD"
+            install -d -o craft-test -g craft-test /home/craft-test/.cargo
+            cat > /tmp/craft-test.sh <<EOF
+            set -eu
+            export HOME=/home/craft-test
+            export RUSTUP_HOME=/root/.rustup
+            export CARGO_HOME=/home/craft-test/.cargo
+            export PATH="/root/.cargo/bin:/usr/local/bin:\$PATH"
+            export CRAFT_FONTS_DIR="$PWD/craft-fonts"
+            export CRAFT_FONTS_REQUIRED=1
+            export CRAFT_I18N_DIR="$PWD/craft-i18n"
+            export CRAFT_I18N_REQUIRED=1
+            cd "$PWD"
+            "\$@"
+            EOF
+            chmod 755 /tmp/craft-test.sh
+            su craft-test -c "/tmp/craft-test.sh cargo nextest run --workspace --locked --no-fail-fast"
+            su craft-test -c "/tmp/craft-test.sh cargo test --workspace --doc --locked --no-fail-fast"

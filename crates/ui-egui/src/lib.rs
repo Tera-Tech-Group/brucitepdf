@@ -20,6 +20,11 @@ pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
 /// BrucitePDF as the framework's services know it (the host, About, recovery).
 pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "brucitepdf", name: "BrucitePDF", version: env!("CARGO_PKG_VERSION") };
 
+/// The theme every window installs (`norite.brucite`).
+pub fn app_theme() -> std::sync::Arc<craft::theme::ThemeDef> {
+    crate::brand::theme()
+}
+
 /// Translate an English UI string into the current language (see [`i18n`]).
 macro_rules! tl {
     ($s:expr) => {

@@ -57,10 +57,11 @@ WORK="$CARGO_TARGET_DIR/flatpak-bundle"
 rm -rf "$WORK"
 mkdir -p "$WORK/stage"
 tar -xzf "$TARBALL" -C "$WORK/stage" --strip-components=1
-[[ -x "$WORK/stage/bin/pdfcraft" ]] || { echo "error: $TARBALL has no bin/pdfcraft" >&2; exit 1; }
+# package.sh archives $STAGE/usr under one directory, so the stripped tree is usr/.
+[[ -x "$WORK/stage/usr/bin/brucitepdf" ]] || { echo "error: $TARBALL has no usr/bin/brucitepdf" >&2; exit 1; }
 if [[ "$FLATPAK_ID" != "$APP_ID" ]]; then
-  mv "$WORK/stage/bin/pdfcraft" "$WORK/stage/bin/pdfcraft-bin"
-  cat >"$WORK/stage/bin/pdfcraft" <<'WRAPPER'
+  mv "$WORK/stage/usr/bin/brucitepdf" "$WORK/stage/usr/bin/brucitepdf-bin"
+  cat >"$WORK/stage/usr/bin/brucitepdf" <<'WRAPPER'
 #!/bin/sh
 # The bundled nightly starts the GUI with this channel's own launch profile. The sandbox's own
 # data folder belongs to the nightly app id, so the profile stays inside it.
@@ -74,27 +75,27 @@ profile_base="${XDG_DATA_HOME:-${HOME:?HOME is required}/.var/app/studio.norite.
 exec /app/libexec/pdfcraft \
   --launch-profile nightly-v1 --profile-root "$profile_base/pdfcraft-nightly" -- "$@"
 WRAPPER
-  chmod 755 "$WORK/stage/bin/pdfcraft"
+  chmod 755 "$WORK/stage/usr/bin/brucitepdf"
   sed -e "s|^Icon=$APP_ID$|Icon=$FLATPAK_ID|" \
       -e "s|^Name=BrucitePDF$|Name=BrucitePDF Nightly|" \
       -e 's|^StartupWMClass=.*|StartupWMClass=studio.norite.brucitepdf.nightly|' \
       -e '/^MimeType=/d' \
-      "$WORK/stage/share/applications/$APP_ID.desktop" >"$WORK/stage/share/applications/$FLATPAK_ID.desktop"
-  rm -f "$WORK/stage/share/applications/$APP_ID.desktop"
+      "$WORK/stage/usr/share/applications/$APP_ID.desktop" >"$WORK/stage/usr/share/applications/$FLATPAK_ID.desktop"
+  rm -f "$WORK/stage/usr/share/applications/$APP_ID.desktop"
   sed -e "s|<id>$APP_ID</id>|<id>$FLATPAK_ID</id>|g" \
       -e "s|<name>BrucitePDF</name>|<name>BrucitePDF Nightly</name>|g" \
       -e "s|<launchable type=\"desktop-id\">$APP_ID.desktop</launchable>|<launchable type=\"desktop-id\">$FLATPAK_ID.desktop</launchable>|g" \
       -e "s|<icon type=\"stock\">$APP_ID</icon>|<icon type=\"stock\">$FLATPAK_ID</icon>|g" \
-      "$WORK/stage/share/metainfo/$APP_ID.metainfo.xml" >"$WORK/stage/share/metainfo/$FLATPAK_ID.metainfo.xml"
-  rm -f "$WORK/stage/share/metainfo/$APP_ID.metainfo.xml"
-  mv "$WORK/stage/share/mime/packages/$APP_ID.xml" "$WORK/stage/share/mime/packages/$FLATPAK_ID.xml"
-  rm -rf "$WORK/stage/share/icons/hicolor"
+      "$WORK/stage/usr/share/metainfo/$APP_ID.metainfo.xml" >"$WORK/stage/usr/share/metainfo/$FLATPAK_ID.metainfo.xml"
+  rm -f "$WORK/stage/usr/share/metainfo/$APP_ID.metainfo.xml"
+  mv "$WORK/stage/usr/share/mime/packages/$APP_ID.xml" "$WORK/stage/usr/share/mime/packages/$FLATPAK_ID.xml"
+  rm -rf "$WORK/stage/usr/share/icons/hicolor"
   NIGHTLY_ICON="$ROOT/assets/app-icon/brucitepdf-nightly.png"
   [[ -f "$NIGHTLY_ICON" ]] || NIGHTLY_ICON="$ROOT/assets/app-icon/hicolor/256x256/apps/$APP_ID.png"
   install -Dm644 "$NIGHTLY_ICON" \
-    "$WORK/stage/share/icons/hicolor/256x256/apps/$FLATPAK_ID.png"
+    "$WORK/stage/usr/share/icons/hicolor/256x256/apps/$FLATPAK_ID.png"
   sed -e "s|ai\.storyteller\.pdfcraft|$FLATPAK_ID|g" \
-      -e 's|- install -Dm755 bin/pdfcraft /app/bin/brucitepdf|- install -Dm755 bin/pdfcraft-bin /app/libexec/pdfcraft\n      - install -Dm755 bin/pdfcraft /app/bin/brucitepdf|' \
+      -e 's|- install -Dm755 usr/bin/brucitepdf /app/bin/brucitepdf|- install -Dm755 usr/bin/brucitepdf-bin /app/libexec/pdfcraft\n      - install -Dm755 usr/bin/brucitepdf /app/bin/brucitepdf|' \
       "$HERE/flatpak/$APP_ID.bundle.yml" >"$WORK/$FLATPAK_ID.yml"
 else
   cp "$HERE/flatpak/$APP_ID.bundle.yml" "$WORK/$FLATPAK_ID.yml"

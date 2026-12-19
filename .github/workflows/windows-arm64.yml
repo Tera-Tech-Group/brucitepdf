@@ -1,10 +1,7 @@
-# Windows on ARM (#61): package the ARM64 release the way release.yml does (cross-compiled on an
-# x64 runner, unsigned here), then install that MSI on a Windows 11 ARM64 runner and run it, and
-# run the test suite natively on ARM64.
+# Unsigned Windows ARM64 MSI and portable zip, built on a Windows 11 ARM runner.
+# Does not sign, tag, or publish a GitHub Release. Signing stays in release.yml.
 name: Windows ARM64
 
-# Nightly on main and on pushes to `release` (dependency and runner-image drift shows up within a
-# day, and always before a release ships), and on PRs that change the Windows packaging itself.
 on:
   push:
     branches: [release]
@@ -21,12 +18,127 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+  RUST_TOOLCHAIN: "1.95.0"
+
 jobs:
-  windows-arm64:
-    # Intentionally tracked at @main (not SHA-pinned) so org-wide CI improvements, security fixes, and build optimizations propagate without PR churn across all craftapp repos.
-    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@main
-    with:
-      app-name: brucitepdf
-      app-dir: BrucitePDF
-      install-relative-path: Programs/Norite/BrucitePDF
-      install-scope: perUser
+  package:
+    name: unsigned ARM64 package
+    runs-on: windows-11-arm
+    timeout-minutes: 180
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+
+      - name: Read the craft-i18n pin
+        id: i18n
+        shell: pwsh
+        run: |
+          $pin = (Get-Content -Raw -LiteralPath craft-i18n.rev).Trim()
+          if ($pin -notmatch '^[0-9a-f]{40}$') { throw "craft-i18n.rev is not a commit: $pin" }
+          "pin=$pin" >> $env:GITHUB_OUTPUT
+
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-arm64-package-${{ env.CRAFT_FONTS_REF }}
+          save-if: ${{ github.ref == 'refs/heads/release' }}
+
+      - name: Install WiX 5.0.2
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'brucitepdf-wix'
+          dotnet tool install --tool-path $tools wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed.' }
+          $tools >> $env:GITHUB_PATH
+
+      - name: Build the unsigned ARM64 package
+        shell: pwsh
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_REQUIRE_WINRES: "1"
+        run: ./packaging/windows/package.ps1 -Arch arm64
+
+      - name: Require the MSI and portable zip
+        shell: pwsh
+        run: |
+          $dist = Join-Path (Get-Location) "dist/release"
+          $msi = @(Get-ChildItem -Path $dist -Filter "*-windows-arm64.msi" -File -ErrorAction SilentlyContinue)
+          $zip = @(Get-ChildItem -Path $dist -Filter "*-windows-arm64-portable.zip" -File -ErrorAction SilentlyContinue)
+          if ($msi.Count -ne 1 -or $zip.Count -ne 1) {
+            Write-Error "dist/release must contain exactly one ARM64 .msi and one ARM64 -portable.zip (msi=$($msi.Count), zip=$($zip.Count))"
+            exit 1
+          }
+          foreach ($file in @($msi[0], $zip[0])) {
+            if ($file.Length -le 0) { throw "$($file.Name) is empty" }
+          }
+          Write-Host "verified $($msi[0].Name) and $($zip[0].Name)"
+
+      - name: Install, run, and uninstall the MSI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dist = Join-Path (Get-Location) "dist/release"
+          $msi = (Get-ChildItem -Path $dist -Filter "*-windows-arm64.msi" -File | Select-Object -First 1).FullName
+          $log = Join-Path $env:RUNNER_TEMP "arm64-install.log"
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', $msi, '/qn', 'ALLUSERS=2', 'MSIINSTALLPERUSER=1', '/l*v', $log) -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            Get-Content -Tail 80 -LiteralPath $log
+            throw "msiexec /i exited $($install.ExitCode)"
+          }
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\Norite\BrucitePDF"
+          $cli = Join-Path $dir "brucitepdf-cli.exe"
+          $app = Join-Path $dir "brucitepdf.exe"
+          foreach ($path in @($app, $cli)) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "not installed: $path" }
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
+            if ($machine -ne 0xAA64) { throw "$path is machine 0x$('{0:X}' -f $machine), expected ARM64" }
+          }
+          & $cli --version
+          if ($LASTEXITCODE -ne 0) { throw "installed brucitepdf-cli --version exited $LASTEXITCODE" }
+          $remove = Start-Process msiexec.exe -ArgumentList @('/x', $msi, '/qn') -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "msiexec /x exited $($remove.ExitCode)" }
+          if (Test-Path -LiteralPath $app) { throw "uninstall left $app behind" }
+          Write-Host "installed, ran, and uninstalled $msi"
+
+      - name: Upload the MSI and portable zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brucitepdf-windows-arm64
+          path: |
+            dist/release/*-windows-arm64.msi
+            dist/release/*-windows-arm64-portable.zip
+          if-no-files-found: error
+          retention-days: 7

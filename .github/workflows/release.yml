@@ -1,5 +1,8 @@
 name: Release
 
+# Signed release builds for a push to `release`, and an unsigned dry run from the Actions tab.
+# Signing secrets stay in the `release` environment, under the same names the packaging scripts read.
+# Jobs below are local and install Rust with dtolnay/rust-toolchain.
 on:
   push:
     branches: [release]
@@ -15,46 +18,774 @@ on:
         default: false
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  CRAFT_FONTS_REF: b076417b5880bd4154bd22f00695b1d28c6bea83
+  RUST_TOOLCHAIN: "1.95.0"
+  NFPM_VERSION: "2.47.0"
+
 jobs:
-  # Regenerates contributors/contributors.json for the release commit; every build bundles it.
-  credits:
+  plan:
+    name: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      date: ${{ steps.plan.outputs.date }}
+      sign: ${{ steps.plan.outputs.sign }}
+      override: ${{ steps.plan.outputs.override }}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve version and whether this run signs
+        id: plan
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: python3 .github/scripts/release-plan.py
+
+  macos-build:
+    name: macOS compile (${{ matrix.target }})
+    needs: plan
+    runs-on: macos-15
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: release-macos-${{ matrix.target }}-${{ env.CRAFT_FONTS_REF }}
+          save-if: false
+      - name: Apply version override
+        if: needs.plan.outputs.override == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: cargo xtask version set "$VERSION"
+      - name: Build
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_BUILD_DATE: ${{ needs.plan.outputs.date }}
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --release --locked -p pdfcraft -p pdfcraft-cli --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-binaries-${{ matrix.target }}
+          path: |
+            target/${{ matrix.target }}/release/brucitepdf
+            target/${{ matrix.target }}/release/brucitepdf-cli
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS universal
+    needs: [plan, macos-build]
+    runs-on: macos-15
+    timeout-minutes: 180
+    environment: ${{ needs.plan.outputs.sign == 'true' && 'release' || '' }}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - name: Require Apple signing secrets
+        if: needs.plan.outputs.sign == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::macOS release builds must be signed and notarized, but these secrets are empty:$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Apply version override
+        if: needs.plan.outputs.override == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: cargo xtask version set "$VERSION"
+      - name: Download Apple Silicon binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-binaries-aarch64-apple-darwin
+          path: target/aarch64-apple-darwin/release
+      - name: Download Intel binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-binaries-x86_64-apple-darwin
+          path: target/x86_64-apple-darwin/release
+      - name: Mark binaries executable
+        run: chmod +x target/aarch64-apple-darwin/release/brucitepdf target/aarch64-apple-darwin/release/brucitepdf-cli target/x86_64-apple-darwin/release/brucitepdf target/x86_64-apple-darwin/release/brucitepdf-cli
+      - name: Import signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: packaging/macos/import-cert.sh
+      - name: Package, sign, and notarize
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_BUILD_DATE: ${{ needs.plan.outputs.date }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: packaging/macos/package.sh --arch universal --skip-build
+      - name: Require the disk image and CLI archive
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmg=(dist/release/brucitepdf-[0-9]*-macos-universal.dmg)
+          cli=(dist/release/brucitepdf-cli-*-macos-universal.zip)
+          if [[ ${#dmg[@]} -ne 1 || ${#cli[@]} -ne 1 ]]; then
+            echo "::error::expected one universal DMG and one CLI zip"
+            ls -l dist/release || true
+            exit 1
+          fi
+          test -s "${dmg[0]}" && test -s "${cli[0]}"
+      - name: Remove temporary keychain
+        if: always()
+        run: |
+          if [ -n "${MACOS_KEYCHAIN:-}" ]; then
+            security delete-keychain "$MACOS_KEYCHAIN" || true
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-universal
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    environment: ${{ needs.plan.outputs.sign == 'true' && 'release' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, target: x86_64-pc-windows-msvc, runner: windows-latest }
+          - { arch: arm64, target: aarch64-pc-windows-msvc, runner: windows-11-arm }
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - name: Require Windows signing secrets
+        if: needs.plan.outputs.sign == 'true'
+        shell: bash
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+        run: |
+          if [ -n "$WINDOWS_CERTIFICATE" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            exit 0
+          fi
+          missing=""
+          for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_CERT_PROFILE; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Windows release builds must be signed, but there is no WINDOWS_CERTIFICATE pair and these Azure Trusted Signing secrets are empty:$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        shell: pwsh
+        run: |
+          $pin = (Get-Content -Raw -LiteralPath craft-i18n.rev).Trim()
+          if ($pin -notmatch '^[0-9a-f]{40}$') { throw "craft-i18n.rev is not a commit: $pin" }
+          "pin=$pin" >> $env:GITHUB_OUTPUT
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: release-windows-${{ matrix.arch }}-${{ env.CRAFT_FONTS_REF }}
+          save-if: false
+      - name: Apply version override
+        if: needs.plan.outputs.override == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: cargo xtask version set "$VERSION"
+      - name: Install WiX 5.0.2
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'brucitepdf-wix'
+          dotnet tool install --tool-path $tools wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'WiX installation failed.' }
+          $tools >> $env:GITHUB_PATH
+      - name: Build, sign, and package
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_BUILD_DATE: ${{ needs.plan.outputs.date }}
+        run: ./packaging/windows/package.ps1 -Arch ${{ matrix.arch }}
+      - name: Require the MSI and portable zip
+        shell: pwsh
+        run: |
+          $arch = "${{ matrix.arch }}"
+          $dist = Join-Path (Get-Location) "dist/release"
+          $msi = @(Get-ChildItem -Path $dist -Filter "*-windows-$arch.msi" -File -ErrorAction SilentlyContinue)
+          $zip = @(Get-ChildItem -Path $dist -Filter "*-windows-$arch-portable.zip" -File -ErrorAction SilentlyContinue)
+          if ($msi.Count -ne 1 -or $zip.Count -ne 1) {
+            Write-Error "expected one $arch MSI and one portable zip (msi=$($msi.Count), zip=$($zip.Count))"
+            exit 1
+          }
+          foreach ($file in @($msi[0], $zip[0])) {
+            if ($file.Length -le 0) { throw "$($file.Name) is empty" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: |
+            dist/release/*-windows-${{ matrix.arch }}.msi
+            dist/release/*-windows-${{ matrix.arch }}-portable.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    environment: ${{ needs.plan.outputs.sign == 'true' && 'release' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, nfpm_arch: x86_64 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, nfpm_arch: arm64 }
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - name: Require the Linux signing key
+        if: needs.plan.outputs.sign == 'true'
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          if [ -z "$LINUX_SIGNING_KEY" ]; then
+            echo "::error::LINUX_SIGNING_KEY is empty. A release run signs the RPM packages with that key."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - name: Install build and packaging tools
+        env:
+          NFPM_ARCH: ${{ matrix.nfpm_arch }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev \
+            libgtk-3-dev libasound2-dev libdbus-1-dev libssl-dev pkg-config cmake \
+            desktop-file-utils appstream python3-yaml zsync libfuse2 rpm gnupg
+          case "$NFPM_ARCH" in
+            x86_64) asset="nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" ;;
+            arm64) asset="nfpm_${NFPM_VERSION}_Linux_arm64.tar.gz" ;;
+            *) echo "::error::unsupported nfpm arch $NFPM_ARCH"; exit 1 ;;
+          esac
+          base="https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}"
+          curl -fsSL -o "$RUNNER_TEMP/$asset" "$base/$asset"
+          curl -fsSL -o "$RUNNER_TEMP/nfpm-checksums.txt" "$base/checksums.txt"
+          expected=$(awk -v archive="$asset" '$2 == archive { print $1 }' "$RUNNER_TEMP/nfpm-checksums.txt")
+          if [ -z "$expected" ]; then
+            echo "::error::no checksum for $asset"
+            exit 1
+          fi
+          echo "$expected  $RUNNER_TEMP/$asset" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP" nfpm
+          sudo mv "$RUNNER_TEMP/nfpm" /usr/local/bin/nfpm
+          nfpm --version
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: release-linux-${{ matrix.arch }}-${{ env.CRAFT_FONTS_REF }}
+          save-if: false
+      - name: Apply version override
+        if: needs.plan.outputs.override == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: cargo xtask version set "$VERSION"
+      - name: Build and package
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_BUILD_DATE: ${{ needs.plan.outputs.date }}
+        run: packaging/linux/package.sh
+      - name: Sign the RPM packages
+        if: needs.plan.outputs.sign == 'true'
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          home="$RUNNER_TEMP/release-gnupg"
+          mkdir -p "$home"
+          chmod 700 "$home"
+          printf '%s\n' "$LINUX_SIGNING_KEY" | gpg --homedir "$home" --batch --quiet --import
+          fpr=$(gpg --homedir "$home" --batch --with-colons --list-secret-keys | awk -F: '
+            $1 == "sec" || $1 == "ssb" { usable = ($2 !~ /[erd]/ && ($12 ~ /s/ || $12 ~ /S/)) }
+            $1 == "fpr" && usable { print $10; exit }
+          ')
+          if [ -z "$fpr" ]; then
+            echo "::error::LINUX_SIGNING_KEY has no secret key that can sign"
+            exit 1
+          fi
+          if ! printf 'check' | gpg --homedir "$home" --batch --pinentry-mode error --local-user "$fpr" --detach-sign -o /dev/null; then
+            echo "::error::LINUX_SIGNING_KEY cannot sign without a passphrase. Store an unprotected signing key."
+            exit 1
+          fi
+          export GNUPGHOME="$home"
+          export GPG_TTY="${GPG_TTY-}"
+          pubkey="$RUNNER_TEMP/rpm-signing.asc"
+          db="$RUNNER_TEMP/rpmdb"
+          mkdir -p "$db"
+          gpg --batch --armor --export "$fpr" > "$pubkey"
+          rpm --dbpath "$db" --import "$pubkey"
+          gpg_bin=$(command -v gpg)
+          shopt -s nullglob
+          rpms=(dist/release/*.rpm)
+          if [ "${#rpms[@]}" -eq 0 ]; then
+            echo "::error::no RPM packages to sign"
+            exit 1
+          fi
+          for pkg in "${rpms[@]}"; do
+            rpm --dbpath "$db" --addsign \
+              --define "__gpg $gpg_bin" \
+              --define "_gpg_name $fpr" \
+              --define "_gpg_digest_algo sha256" \
+              "$pkg"
+            if ! rpmkeys --dbpath "$db" --checksig "$pkg" 2>&1 | grep -q "signatures OK"; then
+              echo "::error::${pkg##*/} is not signed by $fpr"
+              rpmkeys --dbpath "$db" --checksig "$pkg" || true
+              exit 1
+            fi
+            echo "signed ${pkg##*/}"
+          done
+      - name: Require the Linux packages
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          require() {
+            local label="$1"
+            shift
+            if [[ $# -ne 1 || ! -s "$1" ]]; then
+              echo "::error::expected one non-empty $label package, found $# file(s)"
+              ls -l dist/release || true
+              exit 1
+            fi
+            echo "ok $1"
+          }
+          require AppImage dist/release/brucitepdf-[0-9]*-linux-"$ARCH".AppImage
+          require zsync dist/release/brucitepdf-[0-9]*-linux-"$ARCH".AppImage.zsync
+          require deb dist/release/brucitepdf-[0-9]*-linux-"$ARCH".deb
+          require rpm dist/release/brucitepdf-[0-9]*-linux-"$ARCH".rpm
+          require "tar.gz" dist/release/brucitepdf-[0-9]*-linux-"$ARCH".tar.gz
+          require "CLI tar.gz" dist/release/brucitepdf-cli-*-linux-"$ARCH".tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  freebsd:
+    name: FreeBSD x86_64
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ env.CRAFT_FONTS_REF }}
+          path: craft-fonts
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - name: Export the build identity for the guest
+        run: |
+          {
+            echo "PDFCRAFT_BUILD_SHA=${{ github.sha }}"
+            echo "PDFCRAFT_BUILD_DATE=${{ needs.plan.outputs.date }}"
+            echo "PDFCRAFT_VERSION=${{ needs.plan.outputs.version }}"
+            echo "PDFCRAFT_OVERRIDE=${{ needs.plan.outputs.override }}"
+          } >> "$GITHUB_ENV"
+      - name: Add host swap for the VM
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 16G /craft-vm-swap
+          sudo chmod 600 /craft-vm-swap
+          sudo mkswap /craft-vm-swap >/dev/null
+          sudo swapon /craft-vm-swap
+      - name: Package in FreeBSD 15.1
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: "15.1"
+          usesh: true
+          sync: rsync
+          copyback: true
+          cpu: 4
+          mem: 12288
+          envs: PDFCRAFT_BUILD_SHA PDFCRAFT_BUILD_DATE PDFCRAFT_VERSION PDFCRAFT_OVERRIDE
+          prepare: |
+            set -eu
+            pkg install -y bash git curl pkgconf cmake-core python3 libxkbcommon wayland libX11 libXcursor libXrandr libXi libxcb mesa-libs vulkan-loader gtk3 webkit2-gtk_41 libsoup3 fontconfig freetype2 alsa-lib dejavu
+            curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.95.0 --profile minimal
+          run: |
+            set -eu
+            . "$HOME/.cargo/env"
+            git config --global --add safe.directory "*"
+            export CRAFT_FONTS_DIR="$PWD/craft-fonts"
+            export CRAFT_FONTS_REQUIRED=1
+            export CRAFT_I18N_DIR="$PWD/craft-i18n"
+            export CRAFT_I18N_REQUIRED=1
+            # Keep the compile directory off the synced workspace so copyback returns the tarball only.
+            export CARGO_TARGET_DIR=/var/tmp/brucitepdf-target
+            export DIST="$PWD/dist/release"
+            if [ "$PDFCRAFT_OVERRIDE" = "true" ]; then
+              cargo xtask version set "$PDFCRAFT_VERSION"
+              unset PDFCRAFT_VERSION
+            fi
+            bash packaging/freebsd/package.sh
+      - name: Require the FreeBSD tarball
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/release/brucitepdf-[0-9]*-freebsd-x86_64.tar.gz)
+          if [[ ${#files[@]} -ne 1 || ! -s ${files[0]} ]]; then
+            echo "::error::expected one FreeBSD tarball"
+            ls -l dist/release || true
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-freebsd-x86_64
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  web:
+    name: Web
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the craft-i18n pin
+        id: i18n
+        run: |
+          pin=$(tr -d '[:space:]' < craft-i18n.rev)
+          if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::craft-i18n.rev is not a 40-digit commit"
+            exit 1
+          fi
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+      - name: Check out craft-i18n
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.i18n.outputs.pin }}
+          path: craft-i18n
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: release-web
+          save-if: false
+      - name: Install trunk 0.21.14
+        run: |
+          set -euo pipefail
+          asset=trunk-x86_64-unknown-linux-gnu.tar.gz
+          base=https://github.com/trunk-rs/trunk/releases/download/v0.21.14
+          curl -fsSL -o "$RUNNER_TEMP/$asset" "$base/$asset"
+          curl -fsSL -o "$RUNNER_TEMP/$asset.sha256" "$base/$asset.sha256"
+          expected=$(awk '{ print $1 }' "$RUNNER_TEMP/$asset.sha256")
+          echo "$expected  $RUNNER_TEMP/$asset" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP" trunk
+          sudo mv "$RUNNER_TEMP/trunk" /usr/local/bin/trunk
+          trunk --version
+      - name: Apply version override
+        if: needs.plan.outputs.override == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: cargo xtask version set "$VERSION"
+      - name: Package the site
+        env:
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          PDFCRAFT_BUILD_SHA: ${{ github.sha }}
+          PDFCRAFT_BUILD_DATE: ${{ needs.plan.outputs.date }}
+        run: packaging/web/package.sh
+      - name: Require the site archive
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/release/pdfcraft-web-*.zip)
+          if [[ ${#files[@]} -ne 1 || ! -s ${files[0]} ]]; then
+            echo "::error::expected one web zip"
+            ls -l dist/release || true
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-web
+          path: dist/release/pdfcraft-web-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: draft release
+    needs: [plan, macos, windows, linux, freebsd, web]
+    if: needs.plan.outputs.sign == 'true' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
     permissions:
-      contents: read
-      pull-requests: read
-    uses: storytold/craft-common-actions/.github/workflows/refresh-contributors.yml@main
-  release:
-    needs: credits
-    # Intentionally tracked at @main (not SHA-pinned) so org-wide CI improvements, security fixes, and build optimizations propagate without PR churn across all craftapp repos.
-    uses: storytold/craft-common-actions/.github/workflows/release.yml@main
-    with:
-      dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
-      app-name: brucitepdf
-      app-title: BrucitePDF
-      macos-runner: macos-15
-      macos-split-build: true
-      craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-      version: ${{ inputs.version }}
-      contributors-artifact: ${{ needs.credits.outputs.artifact-name }}
-    secrets:
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-      AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-      AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
-      LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 50
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist/release
+          merge-multiple: true
+      - name: Create or update the draft release
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$VERSION" in
+            '') echo "::error::version is empty"; exit 1 ;;
+          esac
+          tag="v${VERSION}"
+          title="BrucitePDF v${VERSION}"
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "BrucitePDF ${VERSION}"
+            echo
+            git log -30 --pretty=format:'- %s'
+            echo
+          } > "$notes"
+          shopt -s nullglob
+          files=(dist/release/*)
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "::error::no release artifacts were downloaded"
+            exit 1
+          fi
+          (
+            cd dist/release
+            sha256sum -- * > SHA256SUMS.txt
+          )
+          if [[ "$VERSION" == *-* ]]; then
+            pre=(--prerelease)
+          else
+            pre=(--prerelease=false)
+          fi
+          if gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft.txt" 2>"$RUNNER_TEMP/view.err"; then
+            if [[ "$(cat "$RUNNER_TEMP/draft.txt")" != "true" ]]; then
+              echo "::error::${tag} is already published. Bump the version before releasing again."
+              exit 1
+            fi
+            gh release edit "$tag" --draft --target "$GITHUB_SHA" --title "$title" --notes-file "$notes" "${pre[@]}"
+            gh release upload "$tag" dist/release/* --clobber
+          else
+            gh release create "$tag" dist/release/* --draft --target "$GITHUB_SHA" --title "$title" --notes-file "$notes" "${pre[@]}"
+          fi
