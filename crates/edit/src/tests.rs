@@ -10050,6 +10050,45 @@ fn hostile_form_xobjects_are_read_once() {
     assert!(images::reading_images(&doc, 0).unwrap().is_empty());
 }
 
+/// #1835 / #9016: the standard-font path uses the bundled Inter face for characters it cannot
+/// encode, without changing chosen fonts. Later main already draws that text with the embedded
+/// `PCFull` face; this keeps the mixed Greek/Cyrillic reopen and refusal checks.
+#[test]
+fn added_greek_and_cyrillic_use_vector_fallback_and_survive_reopen() {
+    let mut doc = fixture();
+    let text = AddedText {
+        rect: [72.0, 600.0, 500.0, 700.0], text: "Καλημέρα Hello Привет A\u{301}".into(), size: 14.0, ..AddedText::default()
+    };
+    if pdfcraft_fonts::document_latin_fonts(false).is_empty() {
+        eprintln!("skipping the Greek and Cyrillic drawing checks: built without a craft-fonts Latin face (set CRAFT_FONTS_DIR)");
+        let err = add_content(&mut doc, 0, &Content::Text(text)).unwrap_err();
+        assert!(err.to_string().contains("U+039A") || err.to_string().contains("U+041F"), "{err}");
+        return;
+    }
+    assert_eq!(first_undrawable(&text), None);
+    add_content(&mut doc, 0, &Content::Text(text.clone())).unwrap();
+    let reopened = reopen(&doc);
+    let Content::Text(saved) = &list_added(&reopened)[0].content else { panic!("expected text") };
+    assert_eq!(saved.text, text.text, "the editable text survives save and reopen");
+    let extracted = crate::text::text_lines(&reopened, 0).unwrap();
+    assert!(extracted.iter().any(|line| line.text == text.text), "copy and search read the original Unicode line: {extracted:?}");
+    let item = added_stream(&reopened, 0).expect("the added item's stream");
+    assert!(item.contains("PCFull"), "Greek and Cyrillic are drawn with the embedded face: {item}");
+    let page = &pdfcraft_model::pages(&reopened)[0];
+    let resources = reopened.resolve(page.dict.get(b"Resources").unwrap());
+    let fonts = reopened.resolve(resources.as_dict().unwrap().get(b"Font").unwrap()).as_dict().unwrap().clone();
+    let fallback: Vec<_> =
+        fonts.iter().filter(|(k, _)| k.starts_with(b"PCFull")).map(|(_, v)| reopened.resolve(v).as_dict().unwrap().clone()).collect();
+    assert!(!fallback.is_empty());
+    assert!(fallback.iter().all(|font| font.name(b"Subtype") == Some(&b"Type0"[..]) && font.get(b"ToUnicode").is_some()));
+
+    let bad = AddedText { text: "Ελλάδα 日本".into(), ..text.clone() };
+    assert_eq!(first_undrawable(&bad), Some('日'));
+    assert!(add_content(&mut doc, 0, &Content::Text(bad)).is_err(), "unsupported glyphs are still refused");
+    let chosen = Content::Text(AddedText { font_resource: Some("MissingFont".into()), ..text });
+    assert!(add_content(&mut doc, 0, &chosen).is_err(), "an explicit font never silently falls back");
+}
+
 #[test]
 fn added_thai_text_wraps_clusters_and_survives_reopen() {
     let mut doc = fixture();

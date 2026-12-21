@@ -3,7 +3,7 @@
 Every push to the `release` branch runs `.github/workflows/release.yml`. That workflow is local:
 the shared storytold release pipeline installs `step-security/dtolnay-rust-toolchain`, which
 refuses to run on a private repository without a StepSecurity subscription. The product version
-follows upstream PdfCraft (`0.23.1` in `[workspace.package]`). A GitHub Release ships the
+follows upstream PdfCraft (`0.23.2` in `[workspace.package]`). A GitHub Release ships the
 packages below as a draft. Azure Artifact Signing is the intended Windows signature and is still
 pending: on `release` the Windows job **refuses to build unless a code-signing certificate is
 configured** (`WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD`, or the Azure Trusted
