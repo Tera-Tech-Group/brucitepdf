@@ -33,12 +33,12 @@ sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 [[document]]
 source = "assets/app-icon/LICENSE-document.txt"
 destination = "assets/app-icon/LICENSE-document.txt"
-sha256 = "64a3137e3d5cc41e5b78d2ad8dd9ddddd6588283f9f7b3128aa6a8a50852fb9a"
+sha256 = "d83e462d246ae42ebe415026cb93360fd260ab611febc0486b32890fa93409fc"
 
 [[document]]
 source = "assets/app-icon/LICENSE.txt"
 destination = "assets/app-icon/LICENSE.txt"
-sha256 = "b768acafe6cbad8247eedf86b5b5381feefcd4ee0f8c7808b86811bc687cf37b"
+sha256 = "3ddb1d73771d8185776a102a1542318c96d7811ba45ac4bd040793e9f8fdb93f"
 
 [[document]]
 source = "assets/fonts/OFL-DancingScript.txt"
@@ -63,7 +63,7 @@ sha256 = "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
 [[document]]
 source = "docs/brand/LICENSE-brand.txt"
 destination = "docs/brand/LICENSE-brand.txt"
-sha256 = "0f33f48e7a96cd359d4e4e5b11424b13cebeb59cc70c77928186695e4173585c"
+sha256 = "6e26db674d638590091f09b308f84bba1d87937844c075cc0170399fc2b04aee"
 
 [[document]]
 source = "licenses/CMap-LICENSE.txt"
