@@ -1017,7 +1017,15 @@ impl PdfCraftApp {
     /// click opened on the next field stays open, so the user can go on filling the form.
     fn apply_queued_edit(&mut self, ctx: &egui::Context, i: usize) -> bool {
         let text_placement = self.views.get_mut(i).and_then(|v| v.session.fill_text_placement.take());
+        let queued_text = self.views.get_mut(i).and_then(|v| v.session.content.queued.take());
         let Some(edit) = self.views.get_mut(i).and_then(|v| v.session.pending_edit.take()) else {
+            if let Some(queued) = queued_text {
+                if let Some(view) = self.views.get_mut(i) {
+                    queued.restore(&mut view.session.content);
+                }
+                self.finish_fill_text_placement(ctx, i, text_placement, false, false);
+                return false;
+            }
             self.finish_fill_text_placement(ctx, i, text_placement, false, false);
             return true;
         };
@@ -1025,6 +1033,7 @@ impl PdfCraftApp {
         // may clear it; accepting an unrelated edit must leave the user's text available.
         let placing_text = text_placement.is_some()
             && self.views.get(i).and_then(|v| v.session.fill_text.as_ref()).is_some_and(|draft| places_fill_text(&edit, draft));
+        let includes_text = queued_text.as_ref().is_some_and(|queued| queued.included_in(&edit));
         let signature_page = self.views.get_mut(i).and_then(|v| v.session.fill_signature.take());
         let doc_id = self.views.get(i).map(|v| v.id);
         let committed = self.views.get_mut(i).and_then(|v| v.session.forms.committed.take());
@@ -1034,9 +1043,25 @@ impl PdfCraftApp {
         };
         let result = self.try_apply_edit(ctx, edit);
         self.finish_fill_text_placement(ctx, i, text_placement, placing_text, result.is_ok());
+        let applied = result.is_ok();
+        if applied && includes_text && queued_text.as_ref().is_some_and(|queued| queued.done) && !self.comment_prefs.pinned {
+            self.quick_tool = crate::QuickTool::Select;
+        }
+        let mut text_ok = true;
+        if let Some(queued) = queued_text
+            && !(applied && includes_text)
+            && let Some(view) = self.views.get_mut(i)
+        {
+            queued.restore(&mut view.session.content);
+            view.session.pending_text_open = None;
+            if view.session.line_editor.as_ref().is_some_and(|ed| !ed.has_changes()) {
+                view.session.line_editor = None;
+            }
+            text_ok = false;
+        }
         if let Err(e) = result {
             if !typed {
-                return !placing_text;
+                return !placing_text && text_ok;
             }
             if !e.is_rejected_value()
                 && let (Some(draft), Some(view)) = (committed, self.views.get_mut(i))
@@ -1077,7 +1102,7 @@ impl PdfCraftApp {
             view.session.comments.reveal = true;
             self.quick_tool = crate::QuickTool::Select;
         }
-        true
+        text_ok
     }
 
     fn finish_fill_text_placement(
